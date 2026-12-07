@@ -1,0 +1,2552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CANAnalyzer Studio — Vector CANalyzer-Style CAN / CAN FD Analyzer</title>
+<style>
+  :root {
+    --bg: #0a0e16;
+    --panel: #111827;
+    --panel-2: #161f32;
+    --panel-3: #1e293f;
+    --border: #24324c;
+    --border-hi: #384e75;
+    --text: #e6edf7;
+    --muted: #8fa3c4;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #f87171;
+    --rx: #38bdf8;
+    --tx: #34d399;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: rgba(56,189,248,0.24) transparent; }
+  html { color-scheme: dark; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(56,189,248,0.22); border-radius: 999px;
+    border: 2px solid transparent; background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(56,189,248,0.48); border: 2px solid transparent; background-clip: content-box;
+  }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 12.5px; line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font-family: inherit; font-size: 12px; color: var(--text); }
+  .mono { font-family: var(--mono); }
+  .hidden { display: none !important; }
+
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Vector CANalyzer Measurement Ribbon */
+  .topbar {
+    height: 48px; min-height: 48px;
+    background: linear-gradient(180deg, #141e32 0%, #0e1524 100%);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand-icon {
+    width: 26px; height: 26px; border-radius: 7px;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    display: grid; place-items: center; font-weight: 900; font-size: 13px; color: #0a0e16;
+    box-shadow: 0 0 14px rgba(245,158,11,0.32);
+  }
+  .brand-title { font-weight: 800; font-size: 14px; letter-spacing: -0.01em; }
+  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+
+  .btn {
+    background: var(--panel-2); border: 1px solid var(--border-hi); color: var(--text);
+    padding: 5px 10px; border-radius: 6px; cursor: pointer; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 5px; transition: 0.12s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-3); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-start {
+    background: linear-gradient(135deg, #eab308, #f59e0b); border-color: transparent;
+    color: #0b0f17; font-weight: 800;
+  }
+  .btn-start:hover { filter: brightness(1.1); }
+  .btn-stop {
+    background: linear-gradient(135deg, #dc2626, #b91c1c); border-color: transparent;
+    color: #fff; font-weight: 800;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #4f46e5); border-color: transparent; color: #fff;
+  }
+  .btn-rec { border-color: rgba(248,113,113,0.6); color: #fca5a5; }
+  .btn-rec.active { background: rgba(220,38,38,0.28); border-color: var(--err); color: #fff; }
+  .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+  .btn-xs { padding: 2px 6px; font-size: 11px; border-radius: 4px; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border-hi); background: var(--panel-2); color: var(--muted); white-space: nowrap;
+  }
+  .pill.ok { border-color: rgba(52,211,153,0.5); background: rgba(52,211,153,0.14); color: var(--ok); }
+  .pill.warn { border-color: rgba(251,191,36,0.5); background: rgba(251,191,36,0.14); color: var(--warn); }
+  .pill.err { border-color: rgba(248,113,113,0.55); background: rgba(248,113,113,0.15); color: var(--err); }
+  .pill.fd { border-color: rgba(129,140,248,0.5); background: rgba(129,140,248,0.15); color: #c7d2fe; }
+  .pill.rx { border-color: rgba(56,189,248,0.45); background: rgba(56,189,248,0.12); color: var(--rx); }
+  .pill.tx { border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.12); color: var(--tx); }
+
+  /* Body — Full-Width Workspace (no left sidebar!) */
+  .body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+
+  /* Startup CAN Interface Selector Modal (same Retina style as ESP32 Target Selector) */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 900;
+    background: rgba(5, 8, 16, 0.78);
+    backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-bg.open { display: flex; }
+  .hw-modal {
+    width: min(920px, 96vw); max-height: 90vh;
+    background: linear-gradient(180deg, #131c2e 0%, #0e1524 100%);
+    border: 1px solid var(--border-hi); border-radius: 12px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .hw-modal-hdr {
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .hw-modal-body { flex: 1; overflow-y: auto; padding: 14px 18px; }
+  .hw-modal-ftr {
+    padding: 12px 18px; border-top: 1px solid var(--border); background: #0c1220;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .dev-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px;
+    margin-bottom: 14px;
+  }
+  .dev-card {
+    background: var(--panel); border: 1.5px solid var(--border); border-radius: 9px;
+    padding: 10px 12px; cursor: pointer; transition: 0.14s;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .dev-card:hover { border-color: var(--accent); background: var(--panel-2); }
+  .dev-card.selected {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 6px 20px rgba(56, 189, 248, 0.12);
+  }
+  .dev-card-title { font-weight: 700; font-size: 12.5px; color: #f8fafc; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .dev-card-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ch-cfg-row {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 7px;
+    display: grid; grid-template-columns: 150px 1fr 1fr 1.1fr auto; gap: 8px; align-items: center;
+  }
+  .dbc-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--border-hi);
+    font-family: var(--mono); font-size: 11.5px;
+  }
+
+  .field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 5px; }
+  .field label { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .field input, .field select {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 5px;
+    padding: 4px 7px; outline: none; width: 100%;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 11.5px; }
+  .toggle input { width: auto; accent-color: var(--accent); }
+
+  /* Main Tabs */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .tabs {
+    height: 36px; min-height: 36px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .tab-group { display: flex; gap: 2px; }
+  .tab {
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    color: var(--muted); padding: 8px 13px; cursor: pointer; font-weight: 700; font-size: 12.5px;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .pane { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .pane-toolbar {
+    padding: 7px 12px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .scroll-area { flex: 1; overflow: auto; }
+
+  /* Trace Table (Vector CANalyzer style) */
+  table.trace-tbl { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+  table.trace-tbl th {
+    position: sticky; top: 0; z-index: 2;
+    background: #131c2e; color: var(--muted); text-align: left;
+    padding: 5px 7px; border-bottom: 1px solid var(--border-hi);
+    font-family: var(--sans); font-size: 11px; font-weight: 700; white-space: nowrap;
+  }
+  table.trace-tbl td {
+    padding: 3.5px 7px; border-bottom: 1px solid #162033; white-space: nowrap; vertical-align: middle;
+  }
+  table.trace-tbl tr.rx-row:hover td { background: rgba(56,189,248,0.08); }
+  table.trace-tbl tr.tx-row td { background: rgba(52,211,153,0.04); }
+  table.trace-tbl tr.tx-row:hover td { background: rgba(52,211,153,0.11); }
+  table.trace-tbl tr.err-row td { background: rgba(248,113,113,0.14); color: #fecaca; }
+  table.trace-tbl tr.sig-sub td {
+    background: #0c1322; color: #cbd5e1; padding: 2.5px 7px; border-bottom: 1px solid #141e33;
+  }
+  .ts-badge { font-size: 9px; padding: 1px 4px; border-radius: 3px; background: rgba(52,211,153,0.15); color: var(--ok); margin-left: 4px; }
+  .ts-badge.sw { background: rgba(251,191,36,0.15); color: var(--warn); }
+
+  /* Graphics Oscilloscope */
+  .gfx-body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .gfx-drawer {
+    width: 255px; min-width: 220px; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; padding: 8px; overflow: hidden;
+  }
+  .gfx-drawer-list { flex: 1; overflow-y: auto; margin-top: 6px; }
+  .gfx-sig-item {
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 5px;
+    cursor: pointer; font-family: var(--mono); font-size: 11px;
+  }
+  .gfx-sig-item:hover { background: var(--panel-2); }
+  .gfx-sig-item.active { background: rgba(56,189,248,0.14); color: #fff; }
+  .gfx-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 8px 10px; gap: 7px; overflow: hidden; }
+  .gfx-cursor-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 5px 10px; background: #0e1627; border: 1px solid var(--border-hi); border-radius: 6px;
+    font-family: var(--mono); font-size: 11.5px;
+  }
+  .gfx-canvas-box {
+    flex: 1; min-height: 240px; position: relative;
+    background: #070b12; border: 1px solid var(--border-hi); border-radius: 8px; overflow: hidden;
+  }
+  #gfxCanvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+  .gfx-table-box {
+    max-height: 195px; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 7px;
+  }
+  .gfx-table-box input[type="number"] {
+    width: 58px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    padding: 2px 4px; font-family: var(--mono); font-size: 11px;
+  }
+  .gfx-table-box select {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+    padding: 2px 4px; font-size: 11px;
+  }
+  .gfx-table-box input[type="color"] {
+    width: 22px; height: 20px; padding: 0; border: 1px solid var(--border-hi);
+    border-radius: 4px; background: transparent; cursor: pointer;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+  }
+  .card-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  .card-title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 7px; }
+
+  .dbc-msg-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 3px 6px; border-radius: 5px; font-size: 11.5px; cursor: pointer;
+  }
+  .dbc-msg-row:hover { background: var(--panel-2); }
+
+  .toast {
+    position: fixed; bottom: 14px; right: 16px; z-index: 999;
+    background: #16233a; border: 1px solid var(--accent); color: #fff;
+    padding: 8px 13px; border-radius: 8px; font-weight: 600; font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    opacity: 0; transform: translateY(8px); transition: 0.16s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP MEASUREMENT RIBBON -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">⚡</div>
+      <div class="brand-title">CANAnalyzer Studio</div>
+      <span id="hdrRunPill" class="pill">STOPPED</span>
+      <button id="hdrHwPill" class="pill fd" style="cursor:pointer" onclick="openHwModal(false)" title="Click to select CAN interfaces & bitrates">🔌 Interfaces…</button>
+      <span id="hdrCounters" class="pill mono">RX 0 · TX 0</span>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-start" id="btnStart" onclick="startMeasurement()">⚡ Start</button>
+      <button class="btn btn-stop" id="btnStop" onclick="stopMeasurement()" disabled>■ Stop</button>
+      <button class="btn btn-sm" onclick="openHwModal(false)" title="Select CAN / CAN FD interfaces & channel bitrates">🔌 Interfaces</button>
+      <button class="btn btn-sm" onclick="loadDbcDialog()">📂 Load .dbc</button>
+      <input type="file" id="hiddenDbcInput" accept=".dbc,.txt" class="hidden" onchange="onDbcFileSelected(event)" />
+      <button class="btn btn-sm btn-rec" id="btnRecord" onclick="toggleRecording()">● Record .asc</button>
+      <button class="btn btn-sm" onclick="replayAscDialog()">▶ Replay .asc</button>
+      <input type="file" id="hiddenAscInput" accept=".asc,.txt" class="hidden" onchange="onAscFileSelected(event)" />
+      <label class="toggle pill" style="cursor:pointer" title="Generate live simulated CAN + CAN FD traffic on Virtual Bus">
+        <input type="checkbox" id="chkDemo" onchange="toggleDemo(this.checked)" /> Demo Bus
+      </label>
+    </div>
+  </div>
+
+  <div class="body">
+    <!-- FULL-WIDTH WORKSPACE (CANALYZER WINDOWS) -->
+    <div class="main">
+      <div class="tabs">
+        <div class="tab-group">
+          <button class="tab active" data-tab="trace" onclick="switchTab('trace')">Trace</button>
+          <button class="tab" data-tab="graphics" onclick="switchTab('graphics')">Graphics (Plotter)</button>
+          <button class="tab" data-tab="ig" onclick="switchTab('ig')">Interactive Generator (IG)</button>
+          <button class="tab" data-tab="stats" onclick="switchTab('stats')">Data Watch &amp; Bus Stats</button>
+        </div>
+        <div class="row">
+          <button class="btn btn-xs" onclick="window.location.href='/api/export-asc'">Export .asc</button>
+          <button class="btn btn-xs" onclick="window.location.href='/api/export-csv'">Export .csv</button>
+          <button class="btn btn-xs" onclick="clearTrace()">Clear All</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: TRACE WINDOW -->
+      <div class="pane" id="pane_trace">
+        <div class="pane-toolbar">
+          <div class="row">
+            <button class="btn btn-xs btn-primary" id="btnModeChrono" onclick="setTraceMode('chrono')">Chronological</button>
+            <button class="btn btn-xs" id="btnModeFixed" onclick="setTraceMode('fixed')">Fixed (Overwrite)</button>
+            <select id="fltChannel" onchange="renderTrace()" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 6px;">
+              <option value="ALL">All Channels</option>
+            </select>
+            <select id="fltDir" onchange="renderTrace()" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 6px;">
+              <option value="ALL">Rx + Tx</option>
+              <option value="Rx">Rx Only</option>
+              <option value="Tx">Tx Only</option>
+            </select>
+            <input type="text" id="fltSearch" placeholder="Filter ID (0x120) or Name…" oninput="renderTrace()"
+                   style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 8px;width:190px;" />
+          </div>
+          <div class="row">
+            <label class="toggle"><input type="checkbox" id="chkAutoScroll" checked /> Auto-scroll</label>
+            <button class="btn btn-xs" id="btnPauseTrace" onclick="toggleTracePause()">⏸ Pause</button>
+            <button class="btn btn-xs" onclick="clearTrace()">🗑 Clear</button>
+          </div>
+        </div>
+        <div class="scroll-area" id="traceScroll">
+          <table class="trace-tbl">
+            <thead>
+              <tr>
+                <th style="width:110px">Time [s] (HW)</th>
+                <th style="width:74px">Δt [ms]</th>
+                <th style="width:48px">Ch</th>
+                <th style="width:44px">Dir</th>
+                <th style="width:94px">ID</th>
+                <th style="width:155px">Name (DBC)</th>
+                <th style="width:82px">Type</th>
+                <th style="width:42px">DLC</th>
+                <th style="width:230px">Data (Hex)</th>
+                <th>Decoded Signals</th>
+              </tr>
+            </thead>
+            <tbody id="traceBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: GRAPHICS (VECTOR CANALYZER OSCILLOSCOPE) -->
+      <div class="pane hidden" id="pane_graphics">
+        <!-- Row 1: Capture, Signal Picker, Interaction Modes & Zoom -->
+        <div class="pane-toolbar" style="padding:6px 10px;">
+          <div class="row">
+            <button class="btn btn-xs btn-stop" id="btnGfxCapture" onclick="toggleGfxCapture()" title="Start or freeze signal capture in Graphics window">⏸ Stop Capture</button>
+            <button class="btn btn-xs" id="btnGfxDrawer" onclick="toggleGfxDrawer()">📋 Signals</button>
+            <select id="gfxSigPicker" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 7px;min-width:220px;max-width:280px;" onchange="onGfxPickerChange(this)">
+              <option value="">+ Add Signal to Plot…</option>
+            </select>
+            <button class="btn btn-xs btn-primary" onclick="addSelectedPlotSignal()">+ Plot</button>
+            <span style="color:var(--border-hi)">|</span>
+            <button class="btn btn-xs btn-primary" id="btnToolZoom" onclick="setGfxTool('zoom')" title="Drag a box on the graph to zoom X & Y">🔍 Box Zoom</button>
+            <button class="btn btn-xs" id="btnToolPan" onclick="setGfxTool('pan')" title="Drag to pan X & Y (or hold Shift+Drag)">✋ Pan</button>
+            <button class="btn btn-xs" id="btnCursors" onclick="toggleGfxCursors()" title="Show draggable C1 / C2 measurement cursors">┃┃ Cursors</button>
+            <button class="btn btn-xs hidden" id="btnCenterCursors" onclick="centerGfxCursors()" title="Place C1 & C2 inside current visible X range">Center C1/C2</button>
+          </div>
+          <div class="row">
+            <button class="btn btn-xs" onclick="zoomGfxX(0.5)" title="Zoom X In (Time)">X+</button>
+            <button class="btn btn-xs" onclick="zoomGfxX(2.0)" title="Zoom X Out (Time)">X−</button>
+            <button class="btn btn-xs" onclick="zoomGfxY(0.5)" title="Zoom Y In">Y+</button>
+            <button class="btn btn-xs" onclick="zoomGfxY(2.0)" title="Zoom Y Out">Y−</button>
+            <button class="btn btn-xs" onclick="fitGfxAll()" title="Fit all captured data (or double-click graph)">Fit All</button>
+            <button class="btn btn-xs" onclick="fitGfxY()" title="Auto-fit Y axis to visible window">Fit Y</button>
+            <button class="btn btn-xs btn-primary" id="btnLiveFollow" onclick="enableLiveFollow()" title="Follow latest live hardware timestamps">Live</button>
+            <button class="btn btn-xs" onclick="clearPlotSeries()">🗑 Clear</button>
+            <button class="btn btn-xs" onclick="exportGfxPng()" title="Export oscilloscope snapshot as PNG">📷 PNG</button>
+          </div>
+        </div>
+
+        <!-- Row 2: Axis Configuration -->
+        <div class="pane-toolbar" style="padding:5px 10px;background:#0f1729;">
+          <div class="row">
+            <span style="font-size:11px;color:var(--muted);font-weight:700;">Y-Axis:</span>
+            <select id="gfxYMode" onchange="onGfxYModeChange()" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 6px;">
+              <option value="stacked" selected>Separate Lanes (Stacked)</option>
+              <option value="multi">Independent Overlay (Multi-Y)</option>
+              <option value="shared">Shared Y-Axis</option>
+            </select>
+            <span id="sharedYControls" class="row hidden">
+              <label class="toggle"><input type="checkbox" id="chkAutoY" checked onchange="onSharedYChange()" /> Auto Y</label>
+              <input type="number" step="any" id="inYMin" placeholder="Y min" style="width:66px;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:2px 5px;" onchange="onSharedYManual()" />
+              <input type="number" step="any" id="inYMax" placeholder="Y max" style="width:66px;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:2px 5px;" onchange="onSharedYManual()" />
+            </span>
+            <span style="color:var(--border-hi)">|</span>
+            <span style="font-size:11px;color:var(--muted);font-weight:700;">X-Axis:</span>
+            <select id="gfxWindow" onchange="onGfxWindowChange()" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 6px;">
+              <option value="1">1 s</option>
+              <option value="2">2 s</option>
+              <option value="5">5 s</option>
+              <option value="10">10 s</option>
+              <option value="30" selected>30 s</option>
+              <option value="60">60 s</option>
+              <option value="120">120 s</option>
+              <option value="0">All</option>
+            </select>
+            <input type="number" step="any" id="inXMin" placeholder="t min (s)" style="width:74px;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:2px 5px;" onchange="onManualXRange()" title="Manual X start time (s)" />
+            <input type="number" step="any" id="inXMax" placeholder="t max (s)" style="width:74px;background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:2px 5px;" onchange="onManualXRange()" title="Manual X end time (s)" />
+            <select id="gfxGridDivs" onchange="scheduleGfxDraw()" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 6px;" title="Grid divisions">
+              <option value="4">Grid: 4</option>
+              <option value="5" selected>Grid: 5</option>
+              <option value="8">Grid: 8</option>
+              <option value="10">Grid: 10</option>
+            </select>
+          </div>
+          <div class="row">
+            <label class="toggle"><input type="checkbox" id="chkGfxGrid" checked onchange="scheduleGfxDraw()" /> Grid</label>
+            <label class="toggle"><input type="checkbox" id="chkGfxDots" onchange="scheduleGfxDraw()" /> Dots</label>
+            <span class="mono" style="font-size:10.5px;color:var(--muted)">Wheel: Zoom X · Shift+Wheel: Zoom Y · Dbl-Click: Fit</span>
+          </div>
+        </div>
+
+        <div class="gfx-body">
+          <!-- Collapsible Signal Tree Drawer -->
+          <div class="gfx-drawer" id="gfxDrawer">
+            <input type="text" id="gfxSigSearch" placeholder="Filter signals…" oninput="renderGfxDrawer()"
+                   style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:4px 7px;width:100%;" />
+            <div class="gfx-drawer-list" id="gfxDrawerList"></div>
+          </div>
+
+          <div class="gfx-wrap">
+            <!-- Dual Cursor Measurement Bar -->
+            <div class="gfx-cursor-bar hidden" id="gfxCursorBar">
+              <div class="row" style="gap:14px;">
+                <span style="color:#38bdf8"><b>C1:</b> <span id="curT1">—</span></span>
+                <span style="color:#fbbf24"><b>C2:</b> <span id="curT2">—</span></span>
+                <span style="color:var(--ok)"><b>Δt:</b> <span id="curDt">—</span></span>
+                <span style="color:var(--accent-2)"><b>1/Δt:</b> <span id="curFreq">—</span></span>
+              </div>
+              <span style="color:var(--muted);font-size:10.5px;font-family:var(--sans)">Drag C1 / C2 vertical lines directly on the chart</span>
+            </div>
+
+            <div class="gfx-canvas-box" id="gfxCanvasBox">
+              <canvas id="gfxCanvas"></canvas>
+            </div>
+
+            <!-- Live Per-Signal Axis Config & Measurement Table -->
+            <div class="gfx-table-box">
+              <table class="trace-tbl">
+                <thead>
+                  <tr>
+                    <th style="width:28px">👁</th>
+                    <th style="width:30px">Col</th>
+                    <th>Signal</th>
+                    <th style="width:74px">Style</th>
+                    <th style="width:195px">Y-Axis Scale</th>
+                    <th class="cur-col hidden" style="color:#38bdf8">Y(C1)</th>
+                    <th class="cur-col hidden" style="color:#fbbf24">Y(C2)</th>
+                    <th class="cur-col hidden" style="color:var(--ok)">ΔY</th>
+                    <th class="cur-col hidden">Slope</th>
+                    <th>Cur</th>
+                    <th>Min</th>
+                    <th>Max</th>
+                    <th>Avg</th>
+                    <th style="width:30px"></th>
+                  </tr>
+                </thead>
+                <tbody id="gfxSigTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: INTERACTIVE GENERATOR (IG BLOCK) -->
+      <div class="pane hidden" id="pane_ig">
+        <div class="pane-toolbar">
+          <div class="row">
+            <select id="igDbcPicker" style="background:var(--bg);border:1px solid var(--border);border-radius:5px;padding:3px 7px;min-width:240px;">
+              <option value="">-- Add Message from DBC --</option>
+            </select>
+            <button class="btn btn-xs btn-primary" onclick="addIgFromDbc()">+ Add DBC Message</button>
+            <button class="btn btn-xs" onclick="addIgRaw()">+ Add Raw Frame</button>
+          </div>
+          <span style="color:var(--muted);font-size:11.5px">Periodic items transmit automatically while Measurement is running (⚡ Start)</span>
+        </div>
+        <div class="scroll-area" style="padding:12px;" id="igContainer"></div>
+      </div>
+
+      <!-- TAB 4: DATA WATCH & BUS STATISTICS -->
+      <div class="pane hidden" id="pane_stats">
+        <div class="scroll-area" style="padding:12px;" id="statsContainer"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- STARTUP CAN INTERFACES SELECTOR MODAL -->
+<div class="modal-bg" id="hwModal">
+  <div class="hw-modal">
+    <div class="hw-modal-hdr">
+      <div>
+        <div style="font-size:15px;font-weight:800;color:#f8fafc;letter-spacing:-0.01em;">Select CAN / CAN FD Hardware Interfaces</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+          Select one or more connected interfaces (DSD TECH SH-C31A / gs_usb / python-can / Virtual Bus) to open simultaneously with hardware timestamps.
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn btn-sm" onclick="scanDevices()">🔍 Re-Scan USB</button>
+        <button class="btn btn-sm" id="btnHwModalClose" onclick="closeHwModal()">✕</button>
+      </div>
+    </div>
+
+    <div class="hw-modal-body">
+      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:8px;">
+        Detected CAN Interfaces (click cards to select multiple channels)
+      </div>
+      <div class="dev-grid" id="hwDevGrid"></div>
+
+      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin:10px 0 8px;">
+        Selected Channel Configuration (Bitrate, CAN FD &amp; DBC Assignment)
+      </div>
+      <div id="hwSelectedChannels"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin:12px 0 6px;">
+        <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Loaded Vector .dbc Databases</span>
+        <button class="btn btn-xs" onclick="loadDbcDialog()">📂 + Load .dbc</button>
+      </div>
+      <div class="row" id="hwDbcChips"></div>
+    </div>
+
+    <div class="hw-modal-ftr">
+      <label class="toggle" style="font-size:12px;">
+        <input type="checkbox" id="chkModalDemo" /> Start with simulated CAN / CAN FD Demo Bus traffic (Virtual Bus)
+      </label>
+      <div class="row">
+        <button class="btn btn-sm" id="btnHwCancel" onclick="closeHwModal()">Cancel</button>
+        <button class="btn btn-sm" onclick="applyHwModal(false)">Apply Channels</button>
+        <button class="btn btn-sm btn-start" onclick="applyHwModal(true)">⚡ Apply &amp; Start Measurement</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PLOT_COLORS = ["#38bdf8", "#34d399", "#f59e0b", "#f472b6", "#a78bfa", "#fb7185", "#2dd4bf", "#facc15"];
+
+let appState = {
+  running: false,
+  demo_enabled: false,
+  recording: false,
+  record_path: "",
+  devices: [],
+  channels: [],
+  channel_stats: [],
+  dbcs: [],
+  ig_items: [],
+  signal_stats: [],
+};
+
+let activeTab = "trace";
+let traceMode = "chrono"; // "chrono" | "fixed"
+let tracePaused = false;
+let chronoFrames = [];
+let fixedMap = new Map();       // key -> frame
+let expandedKeys = new Set();   // expanded message rows in trace
+let plotKeys = [];              // ["CAN1:ECU_Status.VehicleSpeed", ...]
+let plotBuffers = {};           // key -> [[t, v], ...]
+let selectedIgId = "";
+let sseSource = null;
+let traceRenderScheduled = false;
+let gfxDrawScheduled = false;
+let lastPickerSignature = "";
+let modalChannels = [];
+let hwModalOpen = false;
+let hwModalIsStartup = false;
+
+const gfx = {
+  capturing: true,
+  liveFollow: true,
+  drawerOpen: true,
+  tool: "zoom",       // "zoom" | "pan"
+  yMode: "stacked",   // "stacked" | "multi" | "shared"
+  sharedAutoY: true,
+  sharedYMin: 0,
+  sharedYMax: 100,
+  viewTMin: null,
+  viewTMax: null,
+  cursorsOn: false,
+  c1: null,
+  c2: null,
+  hoverX: null,
+  hoverY: null,
+  drag: null,
+  seriesCfg: {},      // key -> { visible, color, style: 'linear'|'step', yScale: 'auto'|'dbc'|'manual', yMin, yMax }
+  lastLayout: null,   // cached geometry for mouse hit-testing
+};
+
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+async function api(path, payload = null) {
+  const opts = payload === null
+    ? { method: "GET" }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+/* --- Top Measurement Controls --- */
+async function startMeasurement() {
+  try {
+    const st = await api("/api/start", {});
+    applyStatus(st);
+    toast("Measurement started — listening with HW timestamps");
+  } catch (err) { toast("Start error: " + err.message); }
+}
+async function stopMeasurement() {
+  try {
+    const st = await api("/api/stop", {});
+    applyStatus(st);
+    toast("Measurement stopped");
+  } catch (err) { toast("Stop error: " + err.message); }
+}
+async function clearTrace() {
+  await api("/api/clear", {});
+  chronoFrames = [];
+  fixedMap.clear();
+  plotBuffers = {};
+  appState.signal_stats = [];
+  renderTrace();
+  drawGraphics();
+  renderStats();
+  toast("Cleared Trace & Graphics buffers");
+}
+async function scanDevices(silent = false) {
+  try {
+    const res = await api("/api/devices");
+    appState.devices = res.devices || [];
+    renderChannels();
+    if (hwModalOpen) renderHwModal();
+    if (!silent) {
+      const hwCount = appState.devices.filter(d => d.backend !== "virtual").length;
+      toast(`Found ${hwCount} physical CAN adapter(s) + virtual buses`);
+    }
+  } catch (err) {
+    if (!silent) toast("USB scan error: " + err.message);
+  }
+}
+async function toggleDemo(enabled) {
+  const st = await api("/api/demo", { enabled });
+  applyStatus(st);
+  if (enabled && !appState.running) {
+    await startMeasurement();
+  }
+  toast(enabled ? "Demo CAN/CAN-FD vehicle traffic ON (Virtual Bus)" : "Demo traffic OFF");
+}
+
+async function toggleRecording() {
+  if (appState.recording) {
+    const st = await api("/api/record/stop", {});
+    applyStatus(st);
+    toast("Stopped .asc recording");
+  } else {
+    const res = await api("/api/record/start", { browse: true });
+    if (res.cancelled) return;
+    applyStatus(res);
+    toast("Recording Vector .asc → " + res.record_path);
+  }
+}
+
+async function replayAscDialog() {
+  try {
+    const res = await api("/api/replay-asc", { browse: true });
+    if (res.cancelled) return;
+    if (res.replayed_frames !== undefined) {
+      ingestInitialTrace(res.recent_trace || [], res.fixed_table || []);
+      applyStatus(res);
+      toast(`Replayed ${res.replayed_frames} frames from Vector .asc`);
+      return;
+    }
+  } catch (_) {}
+  document.getElementById("hiddenAscInput").click();
+}
+function onAscFileSelected(ev) {
+  const f = ev.target.files?.[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const res = await api("/api/replay-asc", { asc_text: r.result });
+      ingestInitialTrace(res.recent_trace || [], res.fixed_table || []);
+      applyStatus(res);
+      toast(`Replayed ${res.replayed_frames} frames from ${f.name}`);
+    } catch (err) { toast("Replay failed: " + err.message); }
+  };
+  r.readAsText(f);
+  ev.target.value = "";
+}
+
+async function loadDbcDialog() {
+  try {
+    const res = await api("/api/dbc/load", { browse: true });
+    if (res.cancelled) return;
+    if (res.dbcs) {
+      applyStatus(res);
+      toast(`Loaded DBC: ${res.loaded_dbc?.name || "OK"}`);
+      return;
+    }
+  } catch (_) {}
+  document.getElementById("hiddenDbcInput").click();
+}
+function onDbcFileSelected(ev) {
+  const f = ev.target.files?.[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const res = await api("/api/dbc/load", { dbc_text: r.result, name: f.name.replace(/\.dbc$/i, "") });
+      applyStatus(res);
+      toast(`Loaded DBC: ${f.name}`);
+    } catch (err) { toast("DBC load error: " + err.message); }
+  };
+  r.readAsText(f);
+  ev.target.value = "";
+}
+async function removeDbc(name) {
+  const st = await api("/api/dbc/remove", { name });
+  applyStatus(st);
+  toast(`Removed DBC ${name}`);
+}
+
+/* --- Startup CAN / CAN FD Interface Selector Modal & Multi-Channel Setup --- */
+function _renumberModalChannels() {
+  modalChannels.forEach((ch, i) => {
+    ch.channel_num = i + 1;
+    ch.name = `CAN ${i + 1}`;
+  });
+}
+
+function openHwModal(isStartup = false) {
+  hwModalIsStartup = !!isStartup;
+  hwModalOpen = true;
+  modalChannels = (appState.channels || []).map(ch => ({ ...ch }));
+  if (!modalChannels.length && (appState.devices || []).length) {
+    const d = appState.devices[0];
+    modalChannels.push({
+      channel_num: 1,
+      hardware_id: d.id,
+      name: "CAN 1",
+      bitrate: 500000,
+      fd: d.supports_fd !== false,
+      data_bitrate: 2000000,
+      listen_only: false,
+      one_shot: false,
+      loopback: false,
+      dbc_name: "",
+      enabled: true,
+    });
+  }
+  _renumberModalChannels();
+  const demoChk = document.getElementById("chkModalDemo");
+  if (demoChk) demoChk.checked = !!appState.demo_enabled;
+  const btnCancel = document.getElementById("btnHwCancel");
+  const btnClose = document.getElementById("btnHwModalClose");
+  if (btnCancel) btnCancel.classList.toggle("hidden", hwModalIsStartup);
+  if (btnClose) btnClose.classList.toggle("hidden", hwModalIsStartup);
+  renderHwModal();
+  document.getElementById("hwModal").classList.add("open");
+  // Refresh USB adapters in background so newly plugged-in SH-C31A devices appear right away
+  scanDevices(true);
+}
+
+function closeHwModal() {
+  hwModalOpen = false;
+  hwModalIsStartup = false;
+  document.getElementById("hwModal").classList.remove("open");
+}
+
+function toggleModalDevice(hwId) {
+  const existingIdx = modalChannels.findIndex(c => c.hardware_id === hwId);
+  if (existingIdx >= 0) {
+    modalChannels.splice(existingIdx, 1);
+  } else {
+    const dev = (appState.devices || []).find(d => d.id === hwId);
+    modalChannels.push({
+      channel_num: modalChannels.length + 1,
+      hardware_id: hwId,
+      name: `CAN ${modalChannels.length + 1}`,
+      bitrate: 500000,
+      fd: dev ? dev.supports_fd !== false : true,
+      data_bitrate: 2000000,
+      listen_only: false,
+      one_shot: false,
+      loopback: false,
+      dbc_name: "",
+      enabled: true,
+    });
+  }
+  _renumberModalChannels();
+  renderHwModal();
+}
+
+function updateModalCh(idx, field, val) {
+  if (!modalChannels[idx]) return;
+  modalChannels[idx][field] = val;
+  if (field === "fd") renderHwModal();
+}
+
+function removeModalCh(idx) {
+  modalChannels.splice(idx, 1);
+  _renumberModalChannels();
+  renderHwModal();
+}
+
+async function applyHwModal(andStart) {
+  if (!modalChannels.length) {
+    toast("Select at least one CAN interface before continuing");
+    return;
+  }
+  _renumberModalChannels();
+  try {
+    const st = await api("/api/channels", { channels: modalChannels });
+    applyStatus(st);
+    const wantDemo = !!document.getElementById("chkModalDemo")?.checked;
+    if (wantDemo !== appState.demo_enabled) {
+      const dst = await api("/api/demo", { enabled: wantDemo });
+      applyStatus(dst);
+    }
+    closeHwModal();
+    if (andStart) {
+      if (!appState.running) {
+        await startMeasurement();
+      } else {
+        toast(`Applied ${modalChannels.length} CAN interface(s) — running with HW timestamps`);
+      }
+    } else {
+      toast(`Configured ${modalChannels.length} CAN interface(s) — click ⚡ Start to measure`);
+    }
+  } catch (err) {
+    toast("Interface setup error: " + err.message);
+  }
+}
+
+function renderHwModal() {
+  const grid = document.getElementById("hwDevGrid");
+  const selBox = document.getElementById("hwSelectedChannels");
+  const dbcBox = document.getElementById("hwDbcChips");
+  if (!grid || !selBox || !dbcBox) return;
+
+  const devs = appState.devices || [];
+  const physCount = devs.filter(d => d.backend !== "virtual").length;
+  const chNumsByHw = {};
+  modalChannels.forEach(c => {
+    if (!chNumsByHw[c.hardware_id]) chNumsByHw[c.hardware_id] = [];
+    chNumsByHw[c.hardware_id].push(`CAN ${c.channel_num}`);
+  });
+
+  let notice = "";
+  if (physCount === 0) {
+    notice = `<div style="grid-column:1/-1;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:8px 11px;font-size:11.5px;color:#bae6fd;">
+      No physical USB CAN adapters detected right now. Plug in your <b>DSD TECH SH-C31A</b> (gs_usb / candleLight) and click <b>🔍 Re-Scan USB</b>, or select one or more <b>Virtual CAN/FD Buses</b> below.
+    </div>`;
+  }
+
+  grid.innerHTML = notice + devs.map(d => {
+    const assigned = chNumsByHw[d.id] || [];
+    const isSel = assigned.length > 0;
+    const isPhys = d.backend !== "virtual";
+    const icon = isPhys ? "🔌" : "🧪";
+    const safeId = esc(d.id).replace(/'/g, "\\'");
+    return `
+      <div class="dev-card ${isSel ? 'selected' : ''}" onclick="toggleModalDevice('${safeId}')">
+        <div class="dev-card-title">
+          <span>${icon} ${esc(d.name)}</span>
+          <span class="pill ${isSel ? 'ok' : ''}">${isSel ? assigned.join(", ") : "Select"}</span>
+        </div>
+        <div class="dev-card-sub mono">
+          ${esc(d.id)}${d.vid_pid ? ` · ${esc(d.vid_pid)}` : ""}${d.serial ? ` · SN:${esc(d.serial)}` : ""}
+        </div>
+        <div class="row" style="margin-top:4px;gap:5px;">
+          <span class="pill ${isPhys ? 'ok' : ''}">${isPhys ? esc(d.backend || "USB HW") : "Virtual Bus"}</span>
+          <span class="pill ${d.supports_fd ? 'fd' : ''}">${d.supports_fd ? "CAN FD" : "Classic CAN"}</span>
+          ${d.supports_hw_ts ? '<span class="pill ok">HW TS 1µs</span>' : ''}
+        </div>
+      </div>`;
+  }).join("");
+
+  if (!modalChannels.length) {
+    selBox.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:10px;border:1px dashed var(--border);border-radius:8px;text-align:center;">
+      Click one or more CAN interfaces above to assign CAN 1, CAN 2…
+    </div>`;
+  } else {
+    selBox.innerHTML = modalChannels.map((ch, idx) => {
+      const dev = devs.find(d => d.id === ch.hardware_id);
+      const devLabel = dev ? dev.name : ch.hardware_id;
+      return `
+        <div class="ch-cfg-row">
+          <div style="min-width:170px;flex:1;">
+            <div class="row" style="gap:6px;">
+              <span class="pill ok mono">CAN ${ch.channel_num}</span>
+              <b style="font-size:12px;color:#f1f5f9;">${esc(devLabel)}</b>
+            </div>
+            <div class="mono" style="font-size:10.5px;color:var(--muted);margin-top:2px;">${esc(ch.hardware_id)}</div>
+          </div>
+          <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;">Arb
+            <select onchange="updateModalCh(${idx}, 'bitrate', parseInt(this.value,10))">
+              ${[125000,250000,500000,1000000].map(b => `<option value="${b}" ${ch.bitrate === b ? 'selected' : ''}>${b/1000} kbps</option>`).join("")}
+            </select>
+          </label>
+          <label class="toggle" style="font-size:11.5px;">
+            <input type="checkbox" ${ch.fd ? 'checked' : ''} onchange="updateModalCh(${idx}, 'fd', this.checked)" /> CAN FD
+          </label>
+          <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;">Data
+            <select ${ch.fd ? '' : 'disabled'} onchange="updateModalCh(${idx}, 'data_bitrate', parseInt(this.value,10))">
+              ${[1000000,2000000,4000000,5000000,8000000].map(b => `<option value="${b}" ${ch.data_bitrate === b ? 'selected' : ''}>${b/1000000} Mbps</option>`).join("")}
+            </select>
+          </label>
+          <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;">DBC
+            <select onchange="updateModalCh(${idx}, 'dbc_name', this.value)" style="max-width:140px;">
+              <option value="">(All Loaded)</option>
+              ${(appState.dbcs || []).map(d => `<option value="${esc(d.name)}" ${ch.dbc_name === d.name ? 'selected' : ''}>${esc(d.name)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="toggle" style="font-size:11.5px;">
+            <input type="checkbox" ${ch.listen_only ? 'checked' : ''} onchange="updateModalCh(${idx}, 'listen_only', this.checked)" /> Listen-Only
+          </label>
+          <button class="btn btn-xs" onclick="removeModalCh(${idx})" title="Remove channel">✕</button>
+        </div>`;
+    }).join("");
+  }
+
+  if (!(appState.dbcs || []).length) {
+    dbcBox.innerHTML = `<span style="color:var(--muted);font-size:11.5px;">No .dbc database loaded yet (optional — you can load one now or anytime from the top toolbar).</span>`;
+  } else {
+    dbcBox.innerHTML = appState.dbcs.map(db => {
+      const safeName = esc(db.name).replace(/'/g, "\\'");
+      return `
+        <span class="dbc-chip">
+          <b class="mono" style="color:var(--accent)">${esc(db.name)}</b>
+          <span class="pill ${db.bus_type === 'CAN FD' ? 'fd' : ''}" style="font-size:9.5px;padding:1px 5px;">${esc(db.bus_type)} · ${db.messages.length} msgs</span>
+          <button class="btn btn-xs" style="padding:1px 5px;" onclick="removeDbc('${safeName}')" title="Unload DBC">✕</button>
+        </span>`;
+    }).join("");
+  }
+}
+
+function renderChannels() {
+  const statsByCh = {};
+  (appState.channel_stats || []).forEach(s => { statsByCh[s.channel_num] = s; });
+
+  const flt = document.getElementById("fltChannel");
+  if (flt) {
+    const prevFlt = flt.value;
+    flt.innerHTML = `<option value="ALL">All Channels</option>` +
+      appState.channels.map(ch => `<option value="${ch.channel_num}">CAN ${ch.channel_num}</option>`).join("");
+    flt.value = prevFlt || "ALL";
+  }
+
+  const pill = document.getElementById("hdrHwPill");
+  if (pill) {
+    const chs = appState.channels || [];
+    const anyOnline = chs.some(c => statsByCh[c.channel_num]?.status === "ONLINE");
+    const anyError = chs.some(c => statsByCh[c.channel_num]?.status === "ERROR");
+    pill.className = "pill " + (anyError ? "err" : (anyOnline ? "ok" : "fd"));
+    if (!chs.length) {
+      pill.textContent = "🔌 No Interface Selected";
+    } else if (chs.length === 1) {
+      const c = chs[0];
+      const dev = (appState.devices || []).find(d => d.id === c.hardware_id);
+      const shortName = dev ? dev.name.replace(/\s*\(.*?\)\s*/g, "").trim() : c.hardware_id;
+      const rate = c.fd ? `${c.bitrate/1000}k/${c.data_bitrate/1000000}M FD` : `${c.bitrate/1000}k`;
+      pill.textContent = `🔌 CAN ${c.channel_num}: ${shortName} (${rate})`;
+    } else {
+      pill.textContent = `🔌 ${chs.length} Interfaces (CAN 1–${chs.length})`;
+    }
+  }
+
+  if (hwModalOpen) renderHwModal();
+}
+
+function renderDbcList() {
+  const igPicker = document.getElementById("igDbcPicker");
+  let igOpts = `<option value="">-- Add Message from DBC --</option>`;
+  (appState.dbcs || []).forEach(db => {
+    (db.messages || []).forEach(m => {
+      igOpts += `<option value="${esc(db.name)}::${esc(m.name)}">${esc(m.id_hex)} ${esc(m.name)} (${m.is_fd ? 'FD ' : ''}${m.dlc}B)</option>`;
+    });
+  });
+  if (igPicker) igPicker.innerHTML = igOpts;
+  if (hwModalOpen) renderHwModal();
+}
+
+/* --- Tabs & Status --- */
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  ["trace","graphics","ig","stats"].forEach(t => {
+    document.getElementById("pane_" + t).classList.toggle("hidden", t !== tab);
+  });
+  if (tab === "trace") renderTrace();
+  if (tab === "graphics") {
+    refreshPlotSignalPicker(true);
+    renderGfxDrawer();
+    renderGfxSigTable();
+    requestAnimationFrame(() => { resizeCanvas(); drawGraphics(); });
+  }
+  if (tab === "ig") renderIg();
+  if (tab === "stats") renderStats();
+}
+
+function applyStatus(st) {
+  appState.running = !!st.running;
+  appState.demo_enabled = !!st.demo_enabled;
+  appState.recording = !!st.recording;
+  appState.record_path = st.record_path || "";
+  if (st.devices) appState.devices = st.devices;
+  if (st.channels) appState.channels = st.channels;
+  if (st.channel_stats) appState.channel_stats = st.channel_stats;
+  if (st.dbcs) appState.dbcs = st.dbcs;
+  if (st.ig_items) appState.ig_items = st.ig_items;
+  if (st.signal_stats) appState.signal_stats = st.signal_stats;
+
+  const rp = document.getElementById("hdrRunPill");
+  rp.textContent = appState.running ? "ONLINE" : "STOPPED";
+  rp.className = "pill " + (appState.running ? "ok" : "");
+  document.getElementById("btnStart").disabled = appState.running;
+  document.getElementById("btnStop").disabled = !appState.running;
+  document.getElementById("chkDemo").checked = appState.demo_enabled;
+
+  const rb = document.getElementById("btnRecord");
+  rb.classList.toggle("active", appState.recording);
+  rb.textContent = appState.recording ? "■ Stop Rec (.asc)" : "● Record .asc";
+
+  updateCountersHeader();
+  renderChannels();
+  renderDbcList();
+  refreshPlotSignalPicker();
+  if (activeTab === "ig") renderIg();
+  if (activeTab === "stats") renderStats();
+}
+
+function updateCountersHeader() {
+  let rx = 0, tx = 0;
+  (appState.channel_stats || []).forEach(s => { rx += s.rx_count; tx += s.tx_count; });
+  document.getElementById("hdrCounters").textContent = `RX ${rx} · TX ${tx}`;
+}
+
+/* --- Trace Window (Chronological & Fixed-Position / Overwrite) --- */
+function setTraceMode(mode) {
+  traceMode = mode;
+  document.getElementById("btnModeChrono").classList.toggle("btn-primary", mode === "chrono");
+  document.getElementById("btnModeFixed").classList.toggle("btn-primary", mode === "fixed");
+  renderTrace();
+}
+function toggleTracePause() {
+  tracePaused = !tracePaused;
+  document.getElementById("btnPauseTrace").textContent = tracePaused ? "▶ Resume" : "⏸ Pause";
+  if (!tracePaused) renderTrace();
+}
+function toggleExpandRow(rowKey) {
+  if (expandedKeys.has(rowKey)) expandedKeys.delete(rowKey);
+  else expandedKeys.add(rowKey);
+  renderTrace();
+}
+
+function ingestFrames(frames) {
+  let sawNewSigKey = false;
+  for (const f of frames) {
+    chronoFrames.push(f);
+    if (chronoFrames.length > 2500) chronoFrames.shift();
+    const fk = `${f.channel}:${f.arb_id}:${f.is_extended}:${f.direction}`;
+    fixedMap.set(fk, f);
+
+    if (f.decoded && gfx.capturing) {
+      for (const [sname, sdata] of Object.entries(f.decoded)) {
+        if (typeof sdata.phys !== "number") continue;
+        const sk = `CAN${f.channel}:${f.msg_name}.${sname}`;
+        if (!plotBuffers[sk]) {
+          plotBuffers[sk] = [];
+          sawNewSigKey = true;
+        }
+        const buf = plotBuffers[sk];
+        if (buf.length && f.timestamp < buf[buf.length - 1][0] - 1.0) {
+          buf.length = 0; // Fresh measurement timestamp reset
+        }
+        buf.push([f.timestamp, sdata.phys]);
+        if (buf.length > 20000) buf.shift();
+      }
+    }
+  }
+  if (sawNewSigKey) refreshPlotSignalPicker(false);
+  if (!tracePaused && activeTab === "trace" && !traceRenderScheduled) {
+    traceRenderScheduled = true;
+    requestAnimationFrame(() => {
+      traceRenderScheduled = false;
+      renderTrace();
+    });
+  }
+  if (gfx.capturing && activeTab === "graphics") {
+    scheduleGfxDraw();
+  }
+}
+
+function ingestInitialTrace(recent, fixed) {
+  chronoFrames = recent.slice(-2500);
+  fixedMap.clear();
+  fixed.forEach(f => fixedMap.set(`${f.channel}:${f.arb_id}:${f.is_extended}:${f.direction}`, f));
+  for (const f of recent) {
+    if (!f.decoded) continue;
+    for (const [sname, sdata] of Object.entries(f.decoded)) {
+      if (typeof sdata.phys !== "number") continue;
+      const sk = `CAN${f.channel}:${f.msg_name}.${sname}`;
+      if (!plotBuffers[sk]) plotBuffers[sk] = [];
+      plotBuffers[sk].push([f.timestamp, sdata.phys]);
+    }
+  }
+  refreshPlotSignalPicker(true);
+  renderTrace();
+  if (activeTab === "graphics") scheduleGfxDraw();
+}
+
+function renderTrace() {
+  const body = document.getElementById("traceBody");
+  const fltCh = document.getElementById("fltChannel").value;
+  const fltDir = document.getElementById("fltDir").value;
+  const q = (document.getElementById("fltSearch").value || "").trim().toLowerCase();
+
+  let list = traceMode === "fixed"
+    ? [...fixedMap.values()].sort((a, b) => (a.channel - b.channel) || (a.arb_id - b.arb_id))
+    : chronoFrames.slice(-300);
+
+  list = list.filter(f => {
+    if (fltCh !== "ALL" && String(f.channel) !== fltCh) return false;
+    if (fltDir !== "ALL" && f.direction !== fltDir) return false;
+    if (q) {
+      const hay = `${f.id_hex} ${f.msg_name} ${f.data_hex}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!list.length) {
+    body.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:26px;font-family:var(--sans)">
+      No CAN frames yet. Click <b>⚡ Start</b> (or toggle <b>Demo Bus</b> on Virtual CAN to see live Classic + CAN FD frames immediately).
+    </td></tr>`;
+    return;
+  }
+
+  let html = "";
+  for (const f of list) {
+    const rowKey = traceMode === "fixed"
+      ? `${f.channel}:${f.arb_id}:${f.is_extended}:${f.direction}`
+      : `seq:${f.seq}`;
+    const hasDec = f.decoded && Object.keys(f.decoded).length > 0;
+    const isExp = expandedKeys.has(rowKey);
+    const rCls = f.is_error ? "err-row" : (f.direction === "Tx" ? "tx-row" : "rx-row");
+    const typeLbl = f.is_error ? "ERROR"
+      : (f.is_fd ? (f.brs ? "FD+BRS" : "CAN FD") : (f.is_rtr ? "RTR" : "CAN")) + (f.is_extended ? " EXT" : "");
+
+    const sigSummary = hasDec
+      ? Object.entries(f.decoded).slice(0, 4).map(([k, v]) =>
+          `<span style="color:var(--muted)">${esc(k)}=</span><b style="color:#e2e8f0">${v.enum ? esc(v.enum) : v.phys}</b>${v.unit ? `<span style="color:var(--muted)">${esc(v.unit)}</span>` : ''}`
+        ).join(" &nbsp;") + (Object.keys(f.decoded).length > 4 ? " …" : "")
+      : `<span style="color:#475569">—</span>`;
+
+    html += `
+      <tr class="${rCls}" ${hasDec ? `onclick="toggleExpandRow('${esc(rowKey)}')" style="cursor:pointer"` : ""}>
+        <td>${f.timestamp.toFixed(6)}<span class="ts-badge ${f.ts_source === 'SW' ? 'sw' : ''}">${f.ts_source}</span></td>
+        <td style="color:var(--muted)">${f.delta_ms.toFixed(2)}</td>
+        <td><b>${f.channel}</b></td>
+        <td><span class="pill ${f.direction === 'Tx' ? 'tx' : 'rx'}">${f.direction}</span></td>
+        <td style="color:var(--accent)"><b>${esc(f.id_hex)}</b></td>
+        <td>${hasDec ? (isExp ? "▾ " : "▸ ") : ""}${esc(f.msg_name || "—")}</td>
+        <td><span class="pill ${f.is_fd ? 'fd' : ''}">${typeLbl}</span></td>
+        <td>${f.dlc}</td>
+        <td style="color:#cbd5e1">${esc(f.data_hex)}</td>
+        <td>${sigSummary}</td>
+      </tr>`;
+
+    if (hasDec && isExp) {
+      for (const [sname, sv] of Object.entries(f.decoded)) {
+        const sk = `CAN${f.channel}:${f.msg_name}.${sname}`;
+        html += `
+          <tr class="sig-sub">
+            <td colspan="5"></td>
+            <td style="padding-left:22px;color:var(--accent)">↳ ${esc(sname)}</td>
+            <td style="color:var(--muted)">raw=${sv.raw}</td>
+            <td colspan="2"><b>${sv.phys}</b> ${esc(sv.unit || "")} ${sv.enum ? `<span class="pill fd">${esc(sv.enum)}</span>` : ""}</td>
+            <td><button class="btn btn-xs" onclick="event.stopPropagation(); addPlotSignal('${esc(sk)}')">📈 Plot</button></td>
+          </tr>`;
+      }
+    }
+  }
+  body.innerHTML = html;
+
+  if (traceMode === "chrono" && document.getElementById("chkAutoScroll").checked) {
+    const sc = document.getElementById("traceScroll");
+    sc.scrollTop = sc.scrollHeight;
+  }
+}
+
+/* --- Graphics Window (Vector CANalyzer-Grade Oscilloscope Engine) --- */
+function collectAllSignalKeys() {
+  const live = new Set(Object.keys(plotBuffers));
+  (appState.signal_stats || []).forEach(s => live.add(s.key));
+  const dbcKeys = new Set();
+  const chNums = appState.channels.length ? appState.channels.map(c => c.channel_num) : [1];
+  (appState.dbcs || []).forEach(db => {
+    (db.messages || []).forEach(m => {
+      (m.signals || []).forEach(s => {
+        chNums.forEach(ch => {
+          const k = `CAN${ch}:${m.name}.${s.name}`;
+          if (!live.has(k)) dbcKeys.add(k);
+        });
+      });
+    });
+  });
+  return { live: [...live].sort(), dbc: [...dbcKeys].sort() };
+}
+
+function findDbcSignalMeta(key) {
+  const colon = key.indexOf(":");
+  const rest = colon >= 0 ? key.slice(colon + 1) : key;
+  const dot = rest.indexOf(".");
+  if (dot < 0) return null;
+  const mName = rest.slice(0, dot);
+  const sName = rest.slice(dot + 1);
+  for (const db of (appState.dbcs || [])) {
+    const m = (db.messages || []).find(x => x.name === mName);
+    if (m) {
+      const s = (m.signals || []).find(x => x.name === sName);
+      if (s) return s;
+    }
+  }
+  return null;
+}
+
+function ensureSeriesCfg(key) {
+  if (!gfx.seriesCfg[key]) {
+    const meta = findDbcSignalMeta(key);
+    const idx = Object.keys(gfx.seriesCfg).length;
+    const isDigital = meta && (meta.length <= 3 || (meta.choices && meta.choices.length > 0));
+    gfx.seriesCfg[key] = {
+      visible: true,
+      color: PLOT_COLORS[idx % PLOT_COLORS.length],
+      style: isDigital ? "step" : "linear",
+      yScale: "auto", // "auto" | "dbc" | "manual"
+      yMin: meta ? meta.minimum : 0,
+      yMax: meta && meta.maximum > meta.minimum ? meta.maximum : 100,
+      unit: meta ? (meta.unit || "") : "",
+    };
+  }
+  return gfx.seriesCfg[key];
+}
+
+function refreshPlotSignalPicker(force = false) {
+  const sel = document.getElementById("gfxSigPicker");
+  if (!sel) return;
+  // Never clobber dropdown while user is interacting with it!
+  if (!force && document.activeElement === sel) return;
+  const { live, dbc } = collectAllSignalKeys();
+  const sig = live.join("|") + "||" + dbc.join("|");
+  if (!force && sig === lastPickerSignature) return;
+  lastPickerSignature = sig;
+
+  const prev = sel.value;
+  let html = `<option value="">+ Add Signal (${live.length} live, ${dbc.length} DBC)…</option>`;
+  if (live.length) {
+    html += `<optgroup label="Live Bus Signals">${live.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join("")}</optgroup>`;
+  }
+  if (dbc.length) {
+    html += `<optgroup label="Loaded DBC Signals">${dbc.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join("")}</optgroup>`;
+  }
+  sel.innerHTML = html;
+  if (prev && (live.includes(prev) || dbc.includes(prev))) sel.value = prev;
+  if (activeTab === "graphics") renderGfxDrawer();
+}
+
+function renderGfxDrawer() {
+  const listEl = document.getElementById("gfxDrawerList");
+  if (!listEl) return;
+  const q = (document.getElementById("gfxSigSearch")?.value || "").trim().toLowerCase();
+  const { live, dbc } = collectAllSignalKeys();
+  const all = [...live, ...dbc].filter(k => !q || k.toLowerCase().includes(q));
+  if (!all.length) {
+    listEl.innerHTML = `<div style="color:var(--muted);font-size:11px;padding:8px;">No matching signals. Load a .dbc or start Demo Bus.</div>`;
+    return;
+  }
+  const liveSet = new Set(live);
+  listEl.innerHTML = all.map(k => {
+    const plotted = plotKeys.includes(k);
+    const cfg = plotted ? ensureSeriesCfg(k) : null;
+    const isLive = liveSet.has(k);
+    return `
+      <div class="gfx-sig-item ${plotted ? 'active' : ''}" onclick="togglePlotSignal('${esc(k)}')">
+        <input type="checkbox" ${plotted ? 'checked' : ''} style="pointer-events:none;accent-color:${cfg ? cfg.color : '#38bdf8'}" />
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(k)}">${esc(k)}</span>
+        ${isLive ? '<span style="color:var(--ok);font-size:9px">●</span>' : ''}
+      </div>`;
+  }).join("");
+}
+
+function toggleGfxDrawer() {
+  gfx.drawerOpen = !gfx.drawerOpen;
+  document.getElementById("gfxDrawer").classList.toggle("hidden", !gfx.drawerOpen);
+  requestAnimationFrame(() => { resizeCanvas(); drawGraphics(); });
+}
+
+function onGfxPickerChange(sel) {
+  if (sel.value) {
+    addPlotSignal(sel.value, false);
+    sel.value = "";
+  }
+}
+function addSelectedPlotSignal() {
+  const sel = document.getElementById("gfxSigPicker");
+  if (sel.value) {
+    addPlotSignal(sel.value, false);
+    sel.value = "";
+  }
+}
+function togglePlotSignal(key) {
+  if (plotKeys.includes(key)) removePlotSignal(key);
+  else addPlotSignal(key, false);
+}
+
+async function fetchPlotHistory(keys) {
+  if (!keys.length) return;
+  try {
+    const res = await api("/api/plot", { keys, window_s: 0 });
+    for (const k of keys) {
+      const pts = res.series?.[k];
+      if (pts && pts.length) {
+        plotBuffers[k] = pts;
+      }
+    }
+  } catch (_) {}
+}
+
+async function addPlotSignal(key, switchToTab = true) {
+  if (!plotKeys.includes(key)) {
+    plotKeys.push(key);
+    ensureSeriesCfg(key);
+  }
+  await fetchPlotHistory([key]);
+  if (switchToTab) switchTab("graphics");
+  else {
+    renderGfxDrawer();
+    renderGfxSigTable();
+    requestAnimationFrame(() => { resizeCanvas(); drawGraphics(); });
+  }
+  toast("Plotting " + key);
+}
+
+function removePlotSignal(key) {
+  plotKeys = plotKeys.filter(k => k !== key);
+  renderGfxDrawer();
+  renderGfxSigTable();
+  scheduleGfxDraw();
+}
+
+/* --- Capture Start/Stop, Tools, Zoom, Pan & Cursors --- */
+async function toggleGfxCapture() {
+  gfx.capturing = !gfx.capturing;
+  const btn = document.getElementById("btnGfxCapture");
+  if (gfx.capturing) {
+    btn.className = "btn btn-xs btn-stop";
+    btn.textContent = "⏸ Stop Capture";
+    if (!appState.running) {
+      await startMeasurement();
+    }
+    await fetchPlotHistory(plotKeys);
+    gfx.liveFollow = true;
+    gfx.viewTMin = null;
+    gfx.viewTMax = null;
+    updateLiveFollowBtn();
+    scheduleGfxDraw();
+    toast("Graphics capture resumed (Live)");
+  } else {
+    btn.className = "btn btn-xs btn-start";
+    btn.textContent = "▶ Start Capture";
+    // Freeze current visible X range so user can zoom/pan/cursor freely
+    if (gfx.lastLayout) {
+      gfx.viewTMin = gfx.lastLayout.tMin;
+      gfx.viewTMax = gfx.lastLayout.tMax;
+      gfx.liveFollow = false;
+      updateLiveFollowBtn();
+    }
+    scheduleGfxDraw();
+    toast("Graphics capture frozen — zoom, pan & use cursors freely");
+  }
+}
+
+function setGfxTool(tool) {
+  gfx.tool = tool;
+  document.getElementById("btnToolZoom").classList.toggle("btn-primary", tool === "zoom");
+  document.getElementById("btnToolPan").classList.toggle("btn-primary", tool === "pan");
+  const c = document.getElementById("gfxCanvas");
+  if (c) c.style.cursor = tool === "pan" ? "grab" : "crosshair";
+}
+
+function toggleGfxCursors() {
+  gfx.cursorsOn = !gfx.cursorsOn;
+  document.getElementById("btnCursors").classList.toggle("btn-primary", gfx.cursorsOn);
+  document.getElementById("btnCenterCursors").classList.toggle("hidden", !gfx.cursorsOn);
+  document.getElementById("gfxCursorBar").classList.toggle("hidden", !gfx.cursorsOn);
+  document.querySelectorAll(".cur-col").forEach(el => el.classList.toggle("hidden", !gfx.cursorsOn));
+  if (gfx.cursorsOn && (gfx.c1 === null || gfx.c2 === null)) {
+    centerGfxCursors();
+  } else {
+    scheduleGfxDraw();
+  }
+}
+
+function centerGfxCursors() {
+  const lay = gfx.lastLayout;
+  const tMin = lay ? lay.tMin : 0;
+  const tMax = lay ? lay.tMax : 10;
+  const span = Math.max(0.01, tMax - tMin);
+  gfx.c1 = tMin + span * 0.3;
+  gfx.c2 = tMin + span * 0.7;
+  scheduleGfxDraw();
+}
+
+function updateLiveFollowBtn() {
+  document.getElementById("btnLiveFollow").classList.toggle("btn-primary", gfx.liveFollow);
+}
+
+function enableLiveFollow() {
+  gfx.liveFollow = true;
+  gfx.viewTMin = null;
+  gfx.viewTMax = null;
+  updateLiveFollowBtn();
+  scheduleGfxDraw();
+}
+
+function onGfxYModeChange() {
+  gfx.yMode = document.getElementById("gfxYMode").value;
+  document.getElementById("sharedYControls").classList.toggle("hidden", gfx.yMode !== "shared");
+  scheduleGfxDraw();
+}
+function onSharedYChange() {
+  gfx.sharedAutoY = document.getElementById("chkAutoY").checked;
+  scheduleGfxDraw();
+}
+function onSharedYManual() {
+  const lo = parseFloat(document.getElementById("inYMin").value);
+  const hi = parseFloat(document.getElementById("inYMax").value);
+  if (!isNaN(lo) && !isNaN(hi) && hi > lo) {
+    gfx.sharedAutoY = false;
+    document.getElementById("chkAutoY").checked = false;
+    gfx.sharedYMin = lo;
+    gfx.sharedYMax = hi;
+    scheduleGfxDraw();
+  }
+}
+function onGfxWindowChange() {
+  gfx.liveFollow = true;
+  gfx.viewTMin = null;
+  gfx.viewTMax = null;
+  updateLiveFollowBtn();
+  scheduleGfxDraw();
+}
+function onManualXRange() {
+  const t0 = parseFloat(document.getElementById("inXMin").value);
+  const t1 = parseFloat(document.getElementById("inXMax").value);
+  if (!isNaN(t0) && !isNaN(t1) && t1 > t0) {
+    gfx.liveFollow = false;
+    gfx.viewTMin = t0;
+    gfx.viewTMax = t1;
+    updateLiveFollowBtn();
+    scheduleGfxDraw();
+  }
+}
+
+function zoomGfxX(factor, centerT = null) {
+  const lay = gfx.lastLayout;
+  if (!lay) return;
+  const curMin = lay.tMin;
+  const curMax = lay.tMax;
+  const c = centerT !== null ? centerT : (curMin + curMax) * 0.5;
+  const newSpan = Math.max(0.005, (curMax - curMin) * factor);
+  const ratio = (c - curMin) / Math.max(1e-9, curMax - curMin);
+  gfx.liveFollow = false;
+  gfx.viewTMin = Math.max(0, c - newSpan * ratio);
+  gfx.viewTMax = gfx.viewTMin + newSpan;
+  updateLiveFollowBtn();
+  scheduleGfxDraw();
+}
+
+function zoomGfxY(factor, targetLaneKey = null, centerVal = null) {
+  const lay = gfx.lastLayout;
+  if (!lay) return;
+  if (gfx.yMode === "shared") {
+    const curMin = lay.sharedYMin;
+    const curMax = lay.sharedYMax;
+    const c = centerVal !== null ? centerVal : (curMin + curMax) * 0.5;
+    const newSpan = Math.max(1e-6, (curMax - curMin) * factor);
+    const ratio = (c - curMin) / Math.max(1e-9, curMax - curMin);
+    gfx.sharedAutoY = false;
+    document.getElementById("chkAutoY").checked = false;
+    gfx.sharedYMin = c - newSpan * ratio;
+    gfx.sharedYMax = gfx.sharedYMin + newSpan;
+    document.getElementById("inYMin").value = gfx.sharedYMin.toFixed(2);
+    document.getElementById("inYMax").value = gfx.sharedYMax.toFixed(2);
+  } else {
+    const keys = targetLaneKey ? [targetLaneKey] : plotKeys.filter(k => ensureSeriesCfg(k).visible);
+    keys.forEach(k => {
+      const lane = lay.lanes.find(l => l.key === k);
+      if (!lane) return;
+      const cfg = ensureSeriesCfg(k);
+      const c = centerVal !== null ? centerVal : (lane.yMin + lane.yMax) * 0.5;
+      const newSpan = Math.max(1e-6, (lane.yMax - lane.yMin) * factor);
+      const ratio = (c - lane.yMin) / Math.max(1e-9, lane.yMax - lane.yMin);
+      cfg.yScale = "manual";
+      cfg.yMin = Number((c - newSpan * ratio).toPrecision(6));
+      cfg.yMax = Number((cfg.yMin + newSpan).toPrecision(6));
+    });
+    renderGfxSigTable();
+  }
+  scheduleGfxDraw();
+}
+
+function fitGfxY() {
+  gfx.sharedAutoY = true;
+  document.getElementById("chkAutoY").checked = true;
+  plotKeys.forEach(k => { ensureSeriesCfg(k).yScale = "auto"; });
+  renderGfxSigTable();
+  scheduleGfxDraw();
+}
+
+function fitGfxAll() {
+  let tMin = Infinity, tMax = -Infinity;
+  plotKeys.forEach(k => {
+    const pts = plotBuffers[k];
+    if (pts && pts.length) {
+      tMin = Math.min(tMin, pts[0][0]);
+      tMax = Math.max(tMax, pts[pts.length - 1][0]);
+    }
+  });
+  if (isFinite(tMin) && isFinite(tMax) && tMax > tMin) {
+    gfx.liveFollow = false;
+    gfx.viewTMin = tMin;
+    gfx.viewTMax = tMax;
+    updateLiveFollowBtn();
+  } else {
+    enableLiveFollow();
+  }
+  fitGfxY();
+}
+
+function clearPlotSeries() {
+  plotKeys.forEach(k => { plotBuffers[k] = []; });
+  gfx.viewTMin = null;
+  gfx.viewTMax = null;
+  gfx.liveFollow = true;
+  updateLiveFollowBtn();
+  scheduleGfxDraw();
+}
+
+function exportGfxPng() {
+  const c = document.getElementById("gfxCanvas");
+  if (!c) return;
+  const a = document.createElement("a");
+  a.download = `canalyzer_plot_${Date.now()}.png`;
+  a.href = c.toDataURL("image/png");
+  a.click();
+  toast("Exported oscilloscope plot as PNG");
+}
+
+/* --- Per-Signal Table (Config + Live Stats without losing focus!) --- */
+function updateSigCfg(key, field, val) {
+  const cfg = ensureSeriesCfg(key);
+  cfg[field] = val;
+  if (field === "yScale" && val === "dbc") {
+    const meta = findDbcSignalMeta(key);
+    if (meta && meta.maximum > meta.minimum) {
+      cfg.yMin = meta.minimum;
+      cfg.yMax = meta.maximum;
+    }
+  }
+  renderGfxSigTable();
+  scheduleGfxDraw();
+}
+
+function safeDomId(key) {
+  return key.replace(/[^a-zA-Z0-9_]/g, "_");
+}
+
+function renderGfxSigTable() {
+  const tb = document.getElementById("gfxSigTableBody");
+  if (!tb) return;
+  document.querySelectorAll(".cur-col").forEach(el => el.classList.toggle("hidden", !gfx.cursorsOn));
+  if (!plotKeys.length) {
+    tb.innerHTML = `<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:12px;font-family:var(--sans)">
+      No signals plotted. Pick signals from the <b>Signals</b> drawer on the left or dropdown above.
+    </td></tr>`;
+    return;
+  }
+  tb.innerHTML = plotKeys.map(key => {
+    const cfg = ensureSeriesCfg(key);
+    const id = safeDomId(key);
+    return `
+      <tr>
+        <td><input type="checkbox" ${cfg.visible ? 'checked' : ''} onchange="updateSigCfg('${esc(key)}','visible',this.checked)" /></td>
+        <td><input type="color" value="${cfg.color}" onchange="updateSigCfg('${esc(key)}','color',this.value)" /></td>
+        <td><b style="color:${cfg.color}">${esc(key)}</b> ${cfg.unit ? `<span style="color:var(--muted)">(${esc(cfg.unit)})</span>` : ''}</td>
+        <td>
+          <select onchange="updateSigCfg('${esc(key)}','style',this.value)">
+            <option value="linear" ${cfg.style === 'linear' ? 'selected' : ''}>Linear</option>
+            <option value="step" ${cfg.style === 'step' ? 'selected' : ''}>Step</option>
+          </select>
+        </td>
+        <td>
+          <div class="row" style="gap:3px;flex-wrap:nowrap;">
+            <select onchange="updateSigCfg('${esc(key)}','yScale',this.value)">
+              <option value="auto" ${cfg.yScale === 'auto' ? 'selected' : ''}>Auto</option>
+              <option value="dbc" ${cfg.yScale === 'dbc' ? 'selected' : ''}>DBC</option>
+              <option value="manual" ${cfg.yScale === 'manual' ? 'selected' : ''}>Man</option>
+            </select>
+            <input type="number" step="any" value="${cfg.yMin}" ${cfg.yScale !== 'manual' ? 'disabled' : ''} onchange="updateSigCfg('${esc(key)}','yMin',parseFloat(this.value)||0)" />
+            <input type="number" step="any" value="${cfg.yMax}" ${cfg.yScale !== 'manual' ? 'disabled' : ''} onchange="updateSigCfg('${esc(key)}','yMax',parseFloat(this.value)||0)" />
+          </div>
+        </td>
+        <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_c1_${id}" style="color:#38bdf8">—</td>
+        <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_c2_${id}" style="color:#fbbf24">—</td>
+        <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_dy_${id}" style="color:var(--ok)">—</td>
+        <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_sl_${id}">—</td>
+        <td id="gs_cur_${id}" style="color:var(--ok)">—</td>
+        <td id="gs_min_${id}">—</td>
+        <td id="gs_max_${id}">—</td>
+        <td id="gs_avg_${id}">—</td>
+        <td><button class="btn btn-xs" onclick="removePlotSignal('${esc(key)}')">✕</button></td>
+      </tr>`;
+  }).join("");
+}
+
+function sampleValueAtTime(pts, targetT, style) {
+  if (!pts || !pts.length) return null;
+  if (targetT <= pts[0][0]) return pts[0][1];
+  if (targetT >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  let lo = 0, hi = pts.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid][0] <= targetT) lo = mid;
+    else hi = mid;
+  }
+  if (style === "step") return pts[lo][1];
+  const [t0, v0] = pts[lo];
+  const [t1, v1] = pts[hi];
+  if (t1 <= t0) return v0;
+  return v0 + ((targetT - t0) / (t1 - t0)) * (v1 - v0);
+}
+
+function resizeCanvas() {
+  const canvas = document.getElementById("gfxCanvas");
+  const box = document.getElementById("gfxCanvasBox");
+  if (!canvas || !box) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = box.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  const w = Math.floor(rect.width * dpr);
+  const h = Math.floor(rect.height * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+}
+
+function scheduleGfxDraw() {
+  if (gfxDrawScheduled) return;
+  gfxDrawScheduled = true;
+  requestAnimationFrame(() => {
+    gfxDrawScheduled = false;
+    if (activeTab === "graphics") {
+      resizeCanvas();
+      drawGraphics();
+    }
+  });
+}
+
+/* --- Canvas Pointer / Wheel / Double-Click Interactions --- */
+function initGfxInteractions() {
+  const box = document.getElementById("gfxCanvasBox");
+  const c = document.getElementById("gfxCanvas");
+  if (!c || !box) return;
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      if (activeTab === "graphics") { resizeCanvas(); drawGraphics(); }
+    }).observe(box);
+  }
+
+  c.addEventListener("dblclick", () => fitGfxAll());
+
+  c.addEventListener("wheel", (ev) => {
+    const lay = gfx.lastLayout;
+    if (!lay) return;
+    ev.preventDefault();
+    const r = c.getBoundingClientRect();
+    const mx = ev.clientX - r.left;
+    const my = ev.clientY - r.top;
+    const factor = ev.deltaY > 0 ? 1.25 : 0.8;
+
+    // Shift+Wheel OR Wheel over the left Y-axis gutter zooms Y!
+    if (ev.shiftKey || mx < lay.padL) {
+      const lane = lay.lanes.find(l => my >= l.top && my <= l.bottom) || lay.lanes[0];
+      if (lane) {
+        const frac = (lane.bottom - my) / Math.max(1, lane.bottom - lane.top);
+        const valAtMouse = lane.yMin + frac * (lane.yMax - lane.yMin);
+        zoomGfxY(factor, gfx.yMode === "stacked" ? lane.key : null, valAtMouse);
+      }
+    } else {
+      const frac = Math.max(0, Math.min(1, (mx - lay.padL) / Math.max(1, lay.pW)));
+      const tAtMouse = lay.tMin + frac * (lay.tMax - lay.tMin);
+      zoomGfxX(factor, tAtMouse);
+    }
+  }, { passive: false });
+
+  c.addEventListener("pointerdown", (ev) => {
+    const lay = gfx.lastLayout;
+    if (!lay) return;
+    const r = c.getBoundingClientRect();
+    const mx = ev.clientX - r.left;
+    const my = ev.clientY - r.top;
+
+    // Hit-test C1 / C2 cursors first (within 9px)
+    if (gfx.cursorsOn) {
+      const x1 = lay.tToX(gfx.c1);
+      const x2 = lay.tToX(gfx.c2);
+      if (Math.abs(mx - x1) <= 9) {
+        gfx.drag = { kind: "c1" };
+        c.setPointerCapture(ev.pointerId);
+        return;
+      }
+      if (Math.abs(mx - x2) <= 9) {
+        gfx.drag = { kind: "c2" };
+        c.setPointerCapture(ev.pointerId);
+        return;
+      }
+    }
+
+    const lane = lay.lanes.find(l => my >= l.top && my <= l.bottom) || lay.lanes[0];
+    const usePan = gfx.tool === "pan" || ev.shiftKey || ev.altKey || ev.button === 1;
+    gfx.drag = {
+      kind: usePan ? "pan" : "box",
+      startX: mx,
+      startY: my,
+      curX: mx,
+      curY: my,
+      origTMin: lay.tMin,
+      origTMax: lay.tMax,
+      laneKey: lane ? lane.key : null,
+      origYMin: lane ? lane.yMin : lay.sharedYMin,
+      origYMax: lane ? lane.yMax : lay.sharedYMax,
+      laneTop: lane ? lane.top : lay.padT,
+      laneBottom: lane ? lane.bottom : lay.padT + lay.pH,
+    };
+    c.setPointerCapture(ev.pointerId);
+  });
+
+  c.addEventListener("pointermove", (ev) => {
+    const r = c.getBoundingClientRect();
+    const mx = ev.clientX - r.left;
+    const my = ev.clientY - r.top;
+    gfx.hoverX = mx;
+    gfx.hoverY = my;
+    const lay = gfx.lastLayout;
+
+    if (!gfx.drag || !lay) {
+      if (gfx.cursorsOn && lay) {
+        const nearCur = Math.abs(mx - lay.tToX(gfx.c1)) <= 9 || Math.abs(mx - lay.tToX(gfx.c2)) <= 9;
+        c.style.cursor = nearCur ? "ew-resize" : (gfx.tool === "pan" ? "grab" : "crosshair");
+      }
+      scheduleGfxDraw();
+      return;
+    }
+
+    if (gfx.drag.kind === "c1") {
+      gfx.c1 = lay.xToT(mx);
+      scheduleGfxDraw();
+      return;
+    }
+    if (gfx.drag.kind === "c2") {
+      gfx.c2 = lay.xToT(mx);
+      scheduleGfxDraw();
+      return;
+    }
+    if (gfx.drag.kind === "pan") {
+      const dx = mx - gfx.drag.startX;
+      const dy = my - gfx.drag.startY;
+      const tSpan = gfx.drag.origTMax - gfx.drag.origTMin;
+      const dt = -(dx / Math.max(1, lay.pW)) * tSpan;
+      gfx.liveFollow = false;
+      gfx.viewTMin = Math.max(0, gfx.drag.origTMin + dt);
+      gfx.viewTMax = gfx.viewTMin + tSpan;
+      updateLiveFollowBtn();
+
+      // Vertical pan when Y is manual or zoomed
+      const ySpan = gfx.drag.origYMax - gfx.drag.origYMin;
+      const laneH = Math.max(1, gfx.drag.laneBottom - gfx.drag.laneTop);
+      const dyVal = (dy / laneH) * ySpan;
+      if (Math.abs(dy) > 4) {
+        if (gfx.yMode === "shared") {
+          gfx.sharedAutoY = false;
+          document.getElementById("chkAutoY").checked = false;
+          gfx.sharedYMin = gfx.drag.origYMin + dyVal;
+          gfx.sharedYMax = gfx.drag.origYMax + dyVal;
+        } else if (gfx.drag.laneKey) {
+          const cfg = ensureSeriesCfg(gfx.drag.laneKey);
+          cfg.yScale = "manual";
+          cfg.yMin = Number((gfx.drag.origYMin + dyVal).toPrecision(6));
+          cfg.yMax = Number((gfx.drag.origYMax + dyVal).toPrecision(6));
+        }
+      }
+      scheduleGfxDraw();
+      return;
+    }
+    if (gfx.drag.kind === "box") {
+      gfx.drag.curX = mx;
+      gfx.drag.curY = my;
+      scheduleGfxDraw();
+    }
+  });
+
+  c.addEventListener("pointerup", (ev) => {
+    const d = gfx.drag;
+    gfx.drag = null;
+    try { c.releasePointerCapture(ev.pointerId); } catch (_) {}
+    const lay = gfx.lastLayout;
+    if (!d || !lay) return;
+
+    if (d.kind === "box") {
+      const xA = Math.min(d.startX, d.curX);
+      const xB = Math.max(d.startX, d.curX);
+      const yA = Math.min(d.startY, d.curY);
+      const yB = Math.max(d.startY, d.curY);
+      if (xB - xA >= 8) {
+        const tA = lay.xToT(xA);
+        const tB = lay.xToT(xB);
+        if (tB > tA) {
+          gfx.liveFollow = false;
+          gfx.viewTMin = Math.max(0, tA);
+          gfx.viewTMax = tB;
+          updateLiveFollowBtn();
+        }
+      }
+      if (yB - yA >= 12) {
+        const laneH = Math.max(1, d.laneBottom - d.laneTop);
+        const fTop = Math.max(0, Math.min(1, (yA - d.laneTop) / laneH));
+        const fBot = Math.max(0, Math.min(1, (yB - d.laneTop) / laneH));
+        const newYMax = d.origYMax - fTop * (d.origYMax - d.origYMin);
+        const newYMin = d.origYMax - fBot * (d.origYMax - d.origYMin);
+        if (newYMax > newYMin) {
+          if (gfx.yMode === "shared") {
+            gfx.sharedAutoY = false;
+            document.getElementById("chkAutoY").checked = false;
+            gfx.sharedYMin = newYMin;
+            gfx.sharedYMax = newYMax;
+          } else if (d.laneKey) {
+            const cfg = ensureSeriesCfg(d.laneKey);
+            cfg.yScale = "manual";
+            cfg.yMin = Number(newYMin.toPrecision(6));
+            cfg.yMax = Number(newYMax.toPrecision(6));
+            renderGfxSigTable();
+          }
+        }
+      }
+      scheduleGfxDraw();
+    } else if (d.kind === "pan") {
+      renderGfxSigTable();
+    }
+  });
+
+  c.addEventListener("pointerleave", () => {
+    gfx.hoverX = null;
+    gfx.hoverY = null;
+    if (!gfx.drag) scheduleGfxDraw();
+  });
+}
+
+function computeSignalYBounds(key, ptsVisible, cfg) {
+  if (cfg.yScale === "manual" && cfg.yMax > cfg.yMin) {
+    return [cfg.yMin, cfg.yMax];
+  }
+  if (cfg.yScale === "dbc") {
+    const meta = findDbcSignalMeta(key);
+    if (meta && meta.maximum > meta.minimum) return [meta.minimum, meta.maximum];
+  }
+  let mn = Infinity, mx = -Infinity;
+  for (const [, v] of ptsVisible) {
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
+  if (!isFinite(mn) || !isFinite(mx)) return [0, 100];
+  if (Math.abs(mx - mn) < 1e-6) return [mn - 1, mx + 1];
+  const pad = (mx - mn) * 0.1;
+  return [mn - pad, mx + pad];
+}
+
+function drawGraphics() {
+  const canvas = document.getElementById("gfxCanvas");
+  if (!canvas || canvas.width === 0 || canvas.height === 0) return;
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const W = canvas.width / dpr;
+  const H = canvas.height / dpr;
+
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = "#070b12";
+  ctx.fillRect(0, 0, W, H);
+
+  const visibleKeys = plotKeys.filter(k => ensureSeriesCfg(k).visible);
+  const padL = 70, padR = 18, padT = 18, padB = 28;
+  const pW = Math.max(20, W - padL - padR);
+  const pH = Math.max(20, H - padT - padB);
+
+  // Determine active X time range [tMin, tMax]
+  const winVal = parseFloat(document.getElementById("gfxWindow").value);
+  let dataTMin = Infinity, dataTMax = -Infinity;
+  visibleKeys.forEach(k => {
+    const arr = plotBuffers[k];
+    if (arr && arr.length) {
+      dataTMin = Math.min(dataTMin, arr[0][0]);
+      dataTMax = Math.max(dataTMax, arr[arr.length - 1][0]);
+    }
+  });
+  let tMin, tMax;
+  if (!gfx.liveFollow && gfx.viewTMin !== null && gfx.viewTMax !== null && gfx.viewTMax > gfx.viewTMin) {
+    tMin = gfx.viewTMin;
+    tMax = gfx.viewTMax;
+  } else if (!isFinite(dataTMax)) {
+    tMin = 0;
+    tMax = winVal > 0 ? winVal : 30;
+  } else if (winVal <= 0) {
+    tMin = dataTMin;
+    tMax = Math.max(dataTMin + 0.1, dataTMax);
+  } else {
+    tMax = Math.max(winVal, dataTMax);
+    tMin = Math.max(0, tMax - winVal);
+  }
+  const tSpan = Math.max(1e-4, tMax - tMin);
+  const tToX = (t) => padL + ((t - tMin) / tSpan) * pW;
+  const xToT = (x) => tMin + ((x - padL) / pW) * tSpan;
+
+  // Sync X-axis inputs passively when not focused
+  const inXMin = document.getElementById("inXMin");
+  const inXMax = document.getElementById("inXMax");
+  if (inXMin && document.activeElement !== inXMin) inXMin.value = tMin.toFixed(2);
+  if (inXMax && document.activeElement !== inXMax) inXMax.value = tMax.toFixed(2);
+
+  // Filter visible points per signal (include 1 point before tMin & after tMax for clean edge continuity)
+  const visPtsMap = {};
+  visibleKeys.forEach(k => {
+    const arr = plotBuffers[k] || [];
+    const sub = [];
+    for (let i = 0; i < arr.length; i++) {
+      const t = arr[i][0];
+      if (t >= tMin && t <= tMax) {
+        if (!sub.length && i > 0) sub.push(arr[i - 1]);
+        sub.push(arr[i]);
+      } else if (t > tMax) {
+        if (sub.length) sub.push(arr[i]);
+        break;
+      }
+    }
+    visPtsMap[k] = sub;
+  });
+
+  // Compute Shared Y bounds
+  let sharedYMin = gfx.sharedYMin, sharedYMax = gfx.sharedYMax;
+  if (gfx.sharedAutoY) {
+    let mn = Infinity, mx = -Infinity;
+    visibleKeys.forEach(k => {
+      (visPtsMap[k] || []).forEach(([, v]) => { if (v < mn) mn = v; if (v > mx) mx = v; });
+    });
+    if (!isFinite(mn) || !isFinite(mx)) { sharedYMin = 0; sharedYMax = 100; }
+    else if (Math.abs(mx - mn) < 1e-6) { sharedYMin = mn - 1; sharedYMax = mx + 1; }
+    else { const p = (mx - mn) * 0.1; sharedYMin = mn - p; sharedYMax = mx + p; }
+  }
+
+  // Build lane definitions according to Y-Axis mode
+  const lanes = [];
+  const laneCount = Math.max(1, visibleKeys.length);
+  const laneGap = gfx.yMode === "stacked" && laneCount > 1 ? 8 : 0;
+  const eachH = gfx.yMode === "stacked" ? (pH - laneGap * (laneCount - 1)) / laneCount : pH;
+
+  visibleKeys.forEach((k, idx) => {
+    const cfg = ensureSeriesCfg(k);
+    const [yMin, yMax] = gfx.yMode === "shared"
+      ? [sharedYMin, sharedYMax]
+      : computeSignalYBounds(k, visPtsMap[k], cfg);
+    const top = gfx.yMode === "stacked" ? padT + idx * (eachH + laneGap) : padT;
+    const bottom = top + eachH;
+    lanes.push({ key: k, cfg, yMin, yMax, top, bottom });
+  });
+
+  gfx.lastLayout = { padL, padR, padT, padB, pW, pH, tMin, tMax, tSpan, sharedYMin, sharedYMax, lanes, tToX, xToT };
+
+  const showGrid = document.getElementById("chkGfxGrid").checked;
+  const showDots = document.getElementById("chkGfxDots").checked;
+  const gridDivs = parseInt(document.getElementById("gfxGridDivs").value, 10) || 5;
+
+  // Draw X-axis vertical grid & labels
+  ctx.font = "10.5px ui-monospace, Menlo, monospace";
+  for (let i = 0; i <= 6; i++) {
+    const x = padL + (pW * i) / 6;
+    if (showGrid) {
+      ctx.strokeStyle = "#162135";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + pH); ctx.stroke();
+    }
+    const tv = tMin + (tSpan * i) / 6;
+    ctx.fillStyle = "#8fa3c4";
+    ctx.fillText(tv.toFixed(2) + "s", Math.min(W - 46, Math.max(2, x - 18)), H - 8);
+  }
+
+  if (!visibleKeys.length) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = "13px -apple-system, sans-serif";
+    ctx.fillText("Select signals in the left Signals drawer (or dropdown above) to start plotting.", padL + 20, padT + pH / 2);
+    ctx.restore();
+    return;
+  }
+
+  // Draw lanes & waveforms
+  const drawnSharedAxis = { done: false };
+  lanes.forEach((lane, lIdx) => {
+    const { key, cfg, yMin, yMax, top, bottom } = lane;
+    const lH = Math.max(1, bottom - top);
+    const ySpan = Math.max(1e-9, yMax - yMin);
+    const vToY = (v) => bottom - ((v - yMin) / ySpan) * lH;
+
+    // Lane border & horizontal grid
+    if (gfx.yMode === "stacked") {
+      ctx.fillStyle = "rgba(17,24,39,0.35)";
+      ctx.fillRect(padL, top, pW, lH);
+      ctx.strokeStyle = "#1e2c44";
+      ctx.strokeRect(padL, top, pW, lH);
+    }
+
+    const divs = gfx.yMode === "stacked" ? Math.min(gridDivs, 4) : gridDivs;
+    const drawYAxisTicks = gfx.yMode === "stacked" || (gfx.yMode === "shared" && !drawnSharedAxis.done) || (gfx.yMode === "multi" && lIdx === 0);
+    if (drawYAxisTicks) {
+      drawnSharedAxis.done = true;
+      for (let i = 0; i <= divs; i++) {
+        const y = top + (lH * i) / divs;
+        if (showGrid) {
+          ctx.strokeStyle = "#162135";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pW, y); ctx.stroke();
+        }
+        const yv = yMax - (ySpan * i) / divs;
+        ctx.fillStyle = gfx.yMode === "shared" ? "#8fa3c4" : cfg.color;
+        ctx.fillText(Math.abs(yv) >= 1000 ? yv.toFixed(0) : yv.toFixed(1), 5, y + 3);
+      }
+    }
+    if (gfx.yMode === "stacked") {
+      ctx.fillStyle = cfg.color;
+      ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+      ctx.fillText(`${key.split(":").pop()}${cfg.unit ? ' [' + cfg.unit + ']' : ''}`, padL + 6, top + 12);
+      ctx.font = "10.5px ui-monospace, Menlo, monospace";
+    }
+
+    // Clip waveform strictly to lane rectangle
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, top, pW, lH);
+    ctx.clip();
+
+    const pts = visPtsMap[key] || [];
+    ctx.strokeStyle = cfg.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let prevX = null, prevY = null;
+    for (let i = 0; i < pts.length; i++) {
+      const x = tToX(pts[i][0]);
+      const y = vToY(pts[i][1]);
+      if (i === 0) {
+        ctx.moveTo(x, y);
+      } else if (cfg.style === "step") {
+        ctx.lineTo(x, prevY);
+        ctx.lineTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+      prevX = x; prevY = y;
+    }
+    ctx.stroke();
+
+    if (showDots && pts.length <= 600) {
+      ctx.fillStyle = cfg.color;
+      for (let i = 0; i < pts.length; i++) {
+        ctx.beginPath();
+        ctx.arc(tToX(pts[i][0]), vToY(pts[i][1]), 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Update live stats cells in bottom table (without destroying inputs!)
+    const id = safeDomId(key);
+    let mn = Infinity, mx = -Infinity, sum = 0, cur = null;
+    for (const [, v] of pts) { cur = v; if (v < mn) mn = v; if (v > mx) mx = v; sum += v; }
+    const elCur = document.getElementById("gs_cur_" + id);
+    if (elCur) elCur.textContent = cur !== null ? cur.toFixed(3) : "—";
+    const elMin = document.getElementById("gs_min_" + id);
+    if (elMin) elMin.textContent = isFinite(mn) ? mn.toFixed(2) : "—";
+    const elMax = document.getElementById("gs_max_" + id);
+    if (elMax) elMax.textContent = isFinite(mx) ? mx.toFixed(2) : "—";
+    const elAvg = document.getElementById("gs_avg_" + id);
+    if (elAvg) elAvg.textContent = pts.length ? (sum / pts.length).toFixed(2) : "—";
+
+    if (gfx.cursorsOn) {
+      const fullPts = plotBuffers[key] || [];
+      const y1 = sampleValueAtTime(fullPts, gfx.c1, cfg.style);
+      const y2 = sampleValueAtTime(fullPts, gfx.c2, cfg.style);
+      const dt = (gfx.c2 ?? 0) - (gfx.c1 ?? 0);
+      const el1 = document.getElementById("gs_c1_" + id);
+      const el2 = document.getElementById("gs_c2_" + id);
+      const elDy = document.getElementById("gs_dy_" + id);
+      const elSl = document.getElementById("gs_sl_" + id);
+      if (el1) el1.textContent = y1 !== null ? y1.toFixed(3) : "—";
+      if (el2) el2.textContent = y2 !== null ? y2.toFixed(3) : "—";
+      if (elDy) elDy.textContent = (y1 !== null && y2 !== null) ? (y2 - y1).toFixed(3) : "—";
+      if (elSl) elSl.textContent = (y1 !== null && y2 !== null && Math.abs(dt) > 1e-6) ? ((y2 - y1) / dt).toFixed(2) + "/s" : "—";
+
+      // Draw cursor intersection dots on waveform
+      if (y1 !== null) {
+        const cx1 = tToX(gfx.c1), cy1 = vToY(y1);
+        if (cx1 >= padL && cx1 <= padL + pW && cy1 >= top && cy1 <= bottom) {
+          ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(cx1, cy1, 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      if (y2 !== null) {
+        const cx2 = tToX(gfx.c2), cy2 = vToY(y2);
+        if (cx2 >= padL && cx2 <= padL + pW && cy2 >= top && cy2 <= bottom) {
+          ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(cx2, cy2, 4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+  });
+
+  // Draw Draggable C1 & C2 Cursors
+  if (gfx.cursorsOn && gfx.c1 !== null && gfx.c2 !== null) {
+    const dt = gfx.c2 - gfx.c1;
+    document.getElementById("curT1").textContent = gfx.c1.toFixed(4) + " s";
+    document.getElementById("curT2").textContent = gfx.c2.toFixed(4) + " s";
+    document.getElementById("curDt").textContent = (dt * 1000).toFixed(2) + " ms";
+    document.getElementById("curFreq").textContent = Math.abs(dt) > 1e-6 ? (1 / Math.abs(dt)).toFixed(2) + " Hz" : "—";
+
+    [[gfx.c1, "#38bdf8", "C1"], [gfx.c2, "#fbbf24", "C2"]].forEach(([ct, col, lbl]) => {
+      const cx = tToX(ct);
+      if (cx < padL || cx > padL + pW) return;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + pH); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = col;
+      ctx.fillRect(cx - 12, padT - 15, 24, 15);
+      ctx.fillStyle = "#070b12";
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.fillText(lbl, cx - 7, padT - 4);
+      ctx.font = "10.5px ui-monospace, Menlo, monospace";
+    });
+  }
+
+  // Draw Box-Zoom Selection Overlay
+  if (gfx.drag && gfx.drag.kind === "box") {
+    const xA = Math.min(gfx.drag.startX, gfx.drag.curX);
+    const yA = Math.min(gfx.drag.startY, gfx.drag.curY);
+    const bw = Math.abs(gfx.drag.curX - gfx.drag.startX);
+    const bh = Math.abs(gfx.drag.curY - gfx.drag.startY);
+    ctx.fillStyle = "rgba(56,189,248,0.16)";
+    ctx.fillRect(xA, yA, bw, bh);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(xA, yA, bw, bh);
+  }
+
+  // Draw Hover Crosshair Readout
+  if (gfx.hoverX !== null && gfx.hoverX >= padL && gfx.hoverX <= padL + pW && !gfx.drag) {
+    const ht = xToT(gfx.hoverX);
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(gfx.hoverX, padT); ctx.lineTo(gfx.hoverX, padT + pH); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const lines = [`t = ${ht.toFixed(4)} s`];
+    lanes.forEach(l => {
+      const v = sampleValueAtTime(plotBuffers[l.key] || [], ht, l.cfg.style);
+      if (v !== null) lines.push(`${l.key.split(".").pop()}: ${v.toFixed(3)}${l.cfg.unit ? ' ' + l.cfg.unit : ''}`);
+    });
+    const boxW = 200;
+    const boxH = 12 + lines.length * 14;
+    const bx = gfx.hoverX + 12 + boxW > W - padR ? gfx.hoverX - boxW - 12 : gfx.hoverX + 12;
+    const by = padT + 6;
+    ctx.fillStyle = "rgba(11,17,30,0.92)";
+    ctx.fillRect(bx, by, boxW, boxH);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.strokeRect(bx, by, boxW, boxH);
+    lines.forEach((txt, i) => {
+      ctx.fillStyle = i === 0 ? "#e2e8f0" : lanes[i - 1].cfg.color;
+      ctx.fillText(txt, bx + 7, by + 14 + i * 14);
+    });
+  }
+
+  ctx.restore();
+}
+
+/* --- Interactive Generator (IG Block — Periodic & Manual TX) --- */
+async function quickAddIg(dbcName, msgName) {
+  const db = appState.dbcs.find(d => d.name === dbcName);
+  const m = db?.messages.find(x => x.name === msgName);
+  if (!m) return;
+  const vals = {};
+  m.signals.forEach(s => { vals[s.name] = s.start_value; });
+  const res = await api("/api/ig/save", {
+    name: m.name,
+    enabled: false,
+    channel: appState.channels[0]?.channel_num || 1,
+    arb_id: m.frame_id,
+    is_extended: m.is_extended,
+    is_fd: m.is_fd,
+    brs: m.brs,
+    dbc_name: dbcName,
+    dbc_msg_name: m.name,
+    signal_values: vals,
+    encode_from_signals: true,
+    mode: m.cycle_time_ms > 0 ? "periodic" : "manual",
+    cycle_ms: m.cycle_time_ms || 100,
+  });
+  appState.ig_items = res.ig_items;
+  selectedIgId = appState.ig_items[appState.ig_items.length - 1]?.item_id || "";
+  switchTab("ig");
+  toast(`Added ${m.name} to Interactive Generator`);
+}
+function addIgFromDbc() {
+  const val = document.getElementById("igDbcPicker").value;
+  if (!val || !val.includes("::")) return;
+  const [dbName, msgName] = val.split("::");
+  quickAddIg(dbName, msgName);
+}
+async function addIgRaw() {
+  const res = await api("/api/ig/save", {
+    name: `Raw_TX_${appState.ig_items.length + 1}`,
+    enabled: false,
+    channel: appState.channels[0]?.channel_num || 1,
+    arb_id: 0x321,
+    is_extended: false,
+    is_fd: false,
+    brs: false,
+    data_hex: "11 22 33 44 55 66 77 88",
+    mode: "manual",
+    cycle_ms: 100,
+  });
+  appState.ig_items = res.ig_items;
+  selectedIgId = appState.ig_items[appState.ig_items.length - 1]?.item_id || "";
+  renderIg();
+}
+async function updateIg(itemId, patch) {
+  try {
+    const res = await api("/api/ig/save", { item_id: itemId, ...patch });
+    appState.ig_items = res.ig_items;
+    renderIg();
+  } catch (err) { toast("IG error: " + err.message); }
+}
+async function deleteIg(itemId) {
+  const res = await api("/api/ig/delete", { item_id: itemId });
+  appState.ig_items = res.ig_items;
+  renderIg();
+}
+async function sendIgOnce(itemId) {
+  try {
+    const res = await api("/api/ig/send", { item_id: itemId });
+    const idx = appState.ig_items.findIndex(x => x.item_id === itemId);
+    if (idx >= 0) appState.ig_items[idx] = res.item;
+    renderIg();
+  } catch (err) { toast("TX failed: " + err.message); }
+}
+
+function findDbcMsgForIg(item) {
+  if (!item.dbc_msg_name) return null;
+  for (const db of appState.dbcs) {
+    if (item.dbc_name && db.name !== item.dbc_name) continue;
+    const hit = db.messages.find(m => m.name === item.dbc_msg_name);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function renderIg() {
+  const cont = document.getElementById("igContainer");
+  if (!appState.ig_items.length) {
+    cont.innerHTML = `<div style="text-align:center;color:var(--muted);padding:34px;">No TX messages in Interactive Generator. Click <b>+ Add DBC Message</b> or <b>+ Add Raw Frame</b> above.</div>`;
+    return;
+  }
+  const chOpts = appState.channels.map(c => c.channel_num);
+
+  let html = `
+    <div class="card">
+      <div class="card-hdr"><div class="card-title">Interactive Generator (IG Block — Periodic &amp; Manual TX)</div></div>
+      <table class="trace-tbl">
+        <thead>
+          <tr>
+            <th>On</th><th>Ch</th><th>Name</th><th>ID</th><th>Mode</th><th>Cycle ms</th>
+            <th>Type</th><th>Data (Hex)</th><th>TX Cnt</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>`;
+
+  appState.ig_items.forEach(item => {
+    const sel = item.item_id === selectedIgId;
+    html += `
+      <tr style="${sel ? 'background:rgba(56,189,248,0.12)' : ''}" onclick="selectedIgId='${esc(item.item_id)}'; renderIg()">
+        <td onclick="event.stopPropagation()">
+          <input type="checkbox" ${item.enabled ? 'checked' : ''} onchange="updateIg('${esc(item.item_id)}', {enabled: this.checked})" title="Enable periodic transmission" />
+        </td>
+        <td onclick="event.stopPropagation()">
+          <select style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 4px" onchange="updateIg('${esc(item.item_id)}', {channel: parseInt(this.value,10)})">
+            ${chOpts.map(c => `<option value="${c}" ${item.channel === c ? 'selected' : ''}>CAN ${c}</option>`).join("")}
+          </select>
+        </td>
+        <td><b>${esc(item.name)}</b></td>
+        <td onclick="event.stopPropagation()">
+          <input type="text" class="mono" style="width:88px;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 5px"
+                 value="${esc(item.id_hex)}" onchange="updateIg('${esc(item.item_id)}', {arb_id: this.value})" />
+        </td>
+        <td onclick="event.stopPropagation()">
+          <select style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 4px" onchange="updateIg('${esc(item.item_id)}', {mode: this.value})">
+            <option value="periodic" ${item.mode === 'periodic' ? 'selected' : ''}>Periodic</option>
+            <option value="manual" ${item.mode === 'manual' ? 'selected' : ''}>Manual</option>
+          </select>
+        </td>
+        <td onclick="event.stopPropagation()">
+          <input type="number" min="1" max="60000" style="width:66px;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 5px"
+                 value="${item.cycle_ms}" ${item.mode !== 'periodic' ? 'disabled' : ''} onchange="updateIg('${esc(item.item_id)}', {cycle_ms: parseInt(this.value,10)||100})" />
+        </td>
+        <td onclick="event.stopPropagation()">
+          <label class="toggle"><input type="checkbox" ${item.is_fd ? 'checked' : ''} onchange="updateIg('${esc(item.item_id)}', {is_fd: this.checked})" />FD</label>
+          <label class="toggle"><input type="checkbox" ${item.brs ? 'checked' : ''} ${item.is_fd ? '' : 'disabled'} onchange="updateIg('${esc(item.item_id)}', {brs: this.checked})" />BRS</label>
+          <label class="toggle"><input type="checkbox" ${item.is_extended ? 'checked' : ''} onchange="updateIg('${esc(item.item_id)}', {is_extended: this.checked})" />EXT</label>
+        </td>
+        <td onclick="event.stopPropagation()">
+          <input type="text" class="mono" style="width:230px;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:2px 5px"
+                 value="${esc(item.data_hex)}" onchange="updateIg('${esc(item.item_id)}', {data_hex: this.value})" />
+        </td>
+        <td id="igCnt_${esc(item.item_id)}">${item.tx_count}</td>
+        <td onclick="event.stopPropagation()">
+          <button class="btn btn-xs btn-primary" onclick="sendIgOnce('${esc(item.item_id)}')">Send</button>
+          <button class="btn btn-xs" onclick="deleteIg('${esc(item.item_id)}')">✕</button>
+        </td>
+      </tr>`;
+  });
+  html += `</tbody></table></div>`;
+
+  // Live DBC Signal Value Editor for selected IG message
+  const selItem = appState.ig_items.find(x => x.item_id === selectedIgId) || appState.ig_items[0];
+  const dbcMsg = selItem ? findDbcMsgForIg(selItem) : null;
+  if (selItem && dbcMsg) {
+    html += `
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">Live Signal Editor — <span class="mono" style="color:var(--accent)">${esc(dbcMsg.name)}</span> (${esc(selItem.id_hex)})</div>
+          <button class="btn btn-xs btn-primary" onclick="sendIgOnce('${esc(selItem.item_id)}')">Send Now</button>
+        </div>
+        <div class="grid-3">
+          ${dbcMsg.signals.map(s => {
+            const cur = selItem.signal_values?.[s.name] !== undefined ? selItem.signal_values[s.name] : s.start_value;
+            if (s.choices && s.choices.length) {
+              return `<div class="field">
+                <label>${esc(s.name)} (ENUM)</label>
+                <select onchange="updateIgSignal('${esc(selItem.item_id)}', '${esc(s.name)}', parseFloat(this.value))">
+                  ${s.choices.map(c => `<option value="${c.value}" ${Number(cur) === c.value ? 'selected' : ''}>${c.value}: ${esc(c.label)}</option>`).join("")}
+                </select>
+              </div>`;
+            }
+            return `<div class="field">
+              <label>${esc(s.name)} ${s.unit ? `(${esc(s.unit)})` : ''} [${s.minimum}..${s.maximum}]</label>
+              <input type="number" step="any" class="mono" value="${cur}"
+                     onchange="updateIgSignal('${esc(selItem.item_id)}', '${esc(s.name)}', parseFloat(this.value)||0)" />
+            </div>`;
+          }).join("")}
+        </div>
+      </div>`;
+  }
+  cont.innerHTML = html;
+}
+
+async function updateIgSignal(itemId, sigName, val) {
+  const item = appState.ig_items.find(x => x.item_id === itemId);
+  if (!item) return;
+  const sigVals = Object.assign({}, item.signal_values || {});
+  sigVals[sigName] = val;
+  await updateIg(itemId, { signal_values: sigVals, encode_from_signals: true });
+}
+
+/* --- Data Watch & Bus Statistics Window --- */
+function renderStats() {
+  const cont = document.getElementById("statsContainer");
+  const stats = appState.channel_stats || [];
+  let html = `
+    <div class="grid-3" style="margin-bottom:10px;">
+      ${stats.map(s => {
+        const bCol = s.bus_load_pct >= 70 ? "var(--err)" : (s.bus_load_pct >= 50 ? "var(--warn)" : "var(--ok)");
+        return `
+          <div class="card">
+            <div class="card-hdr">
+              <div class="card-title"><span class="mono">CAN ${s.channel_num}</span> <span class="pill ${s.status==='ONLINE'?'ok':'err'}">${s.status}</span></div>
+              ${s.hw_ts ? '<span class="pill ok">HW TS 1µs</span>' : '<span class="pill warn">SW TS</span>'}
+            </div>
+            <div class="mono" style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">
+              ${esc(s.hardware_id)} · ${s.bitrate/1000}k${s.fd ? ' / ' + s.data_bitrate/1000000 + 'M FD' : ' Classic'}
+            </div>
+            <div style="height:8px;background:var(--bg);border:1px solid var(--border);border-radius:999px;overflow:hidden;margin-bottom:8px;">
+              <div style="height:100%;width:${Math.min(100, s.bus_load_pct)}%;background:${bCol};"></div>
+            </div>
+            <div class="grid-4 mono" style="font-size:11.5px;">
+              <div><span style="color:var(--muted)">Load</span><br/><b>${s.bus_load_pct.toFixed(1)}%</b></div>
+              <div><span style="color:var(--muted)">Rate</span><br/><b>${s.fps} f/s</b></div>
+              <div><span style="color:var(--rx)">RX</span><br/><b>${s.rx_count}</b></div>
+              <div><span style="color:var(--tx)">TX</span><br/><b>${s.tx_count}</b></div>
+            </div>
+          </div>`;
+      }).join("") || `<div class="card" style="color:var(--muted)">Start Measurement (⚡ Start) to view live channel Bus Statistics.</div>`}
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><div class="card-title">Data Window — Live Decoded Signals (${(appState.signal_stats||[]).length})</div></div>
+      <table class="trace-tbl">
+        <thead>
+          <tr><th>Ch</th><th>Message</th><th>Signal</th><th>Value</th><th>Unit</th><th>ENUM</th><th>Raw</th><th>Min</th><th>Max</th><th>Rate [Hz]</th><th>Last HW TS [s]</th><th>Plot</th></tr>
+        </thead>
+        <tbody>
+          ${(appState.signal_stats || []).map(s => `
+            <tr>
+              <td>${s.channel}</td>
+              <td>${esc(s.message)}</td>
+              <td style="color:var(--accent)"><b>${esc(s.signal)}</b></td>
+              <td style="color:var(--ok)"><b>${typeof s.cur === 'number' ? s.cur.toFixed(3) : s.cur}</b></td>
+              <td style="color:var(--muted)">${esc(s.unit || '—')}</td>
+              <td>${s.enum ? `<span class="pill fd">${esc(s.enum)}</span>` : '—'}</td>
+              <td style="color:var(--muted)">${s.raw}</td>
+              <td>${typeof s.min === 'number' ? s.min.toFixed(2) : s.min}</td>
+              <td>${typeof s.max === 'number' ? s.max.toFixed(2) : s.max}</td>
+              <td>${s.hz.toFixed(1)}</td>
+              <td>${s.last_ts.toFixed(6)}</td>
+              <td><button class="btn btn-xs" onclick="addPlotSignal('${esc(s.key)}')">📈</button></td>
+            </tr>`).join("") || `<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:18px;font-family:var(--sans)">No decoded signals yet.</td></tr>`}
+        </tbody>
+      </table>
+    </div>`;
+  cont.innerHTML = html;
+}
+
+/* --- SSE Real-Time Event Stream (with auto-reconnect) --- */
+function connectSse() {
+  if (sseSource) sseSource.close();
+  sseSource = new EventSource("/api/events");
+  sseSource.onerror = () => {
+    if (sseSource) { sseSource.close(); sseSource = null; }
+    setTimeout(connectSse, 1500);
+  };
+  sseSource.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "frames") {
+        ingestFrames(msg.frames || []);
+      } else if (msg.type === "stats") {
+        appState.channel_stats = msg.channel_stats || [];
+        appState.signal_stats = msg.signal_stats || [];
+        if (msg.ig_counts) {
+          appState.ig_items.forEach(it => {
+            if (msg.ig_counts[it.item_id] !== undefined) {
+              it.tx_count = msg.ig_counts[it.item_id];
+              const el = document.getElementById("igCnt_" + it.item_id);
+              if (el) el.textContent = String(it.tx_count);
+            }
+          });
+        }
+        updateCountersHeader();
+        refreshPlotSignalPicker(false);
+        if (activeTab === "stats") renderStats();
+      } else if (msg.type === "cleared") {
+        chronoFrames = []; fixedMap.clear(); plotBuffers = {};
+        renderTrace(); scheduleGfxDraw();
+      }
+    } catch (_) {}
+  };
+}
+
+/* --- Boot --- */
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && hwModalOpen && !hwModalIsStartup) closeHwModal();
+});
+document.getElementById("hwModal").addEventListener("click", (ev) => {
+  if (ev.target.id === "hwModal" && !hwModalIsStartup) closeHwModal();
+});
+
+(async function init() {
+  initGfxInteractions();
+  try {
+    const st = await api("/api/state");
+    applyStatus(st);
+    ingestInitialTrace(st.recent_trace || [], st.fixed_table || []);
+    refreshPlotSignalPicker(true);
+    renderGfxDrawer();
+    renderGfxSigTable();
+    connectSse();
+    // Show CAN / CAN FD Interface Selector immediately at power-on
+    openHwModal(!appState.running);
+  } catch (err) {
+    toast("Init error: " + err.message);
+  }
+})();
+</script>
+</body>
+</html>
