@@ -381,7 +381,8 @@
             <span style="color:var(--border-hi)">|</span>
             <button class="btn btn-xs btn-primary" id="btnToolZoom" onclick="setGfxTool('zoom')" title="Drag a box on the graph to zoom X & Y">🔍 Box Zoom</button>
             <button class="btn btn-xs" id="btnToolPan" onclick="setGfxTool('pan')" title="Drag to pan X & Y (or hold Shift+Drag)">✋ Pan</button>
-            <button class="btn btn-xs" id="btnCursors" onclick="toggleGfxCursors()" title="Show draggable C1 / C2 measurement cursors">┃┃ Cursors</button>
+            <button class="btn btn-xs" id="btnCursors" onclick="toggleGfxCursors()" title="Show draggable vertical C1 / C2 time cursors">┃┃ X-Cursors</button>
+            <button class="btn btn-xs" id="btnYCursors" onclick="toggleGfxYCursors()" title="Show draggable horizontal Y1 / Y2 amplitude cursors (ΔY)">══ Y-Cursors</button>
             <button class="btn btn-xs hidden" id="btnCenterCursors" onclick="centerGfxCursors()" title="Place C1 & C2 inside current visible X range">Center C1/C2</button>
           </div>
           <div class="row">
@@ -448,15 +449,41 @@
           </div>
 
           <div class="gfx-wrap">
-            <!-- Dual Cursor Measurement Bar -->
+            <!-- Dual Cursor Measurement Bar (Vertical X-Cursors + Horizontal Y-Cursors) -->
             <div class="gfx-cursor-bar hidden" id="gfxCursorBar">
-              <div class="row" style="gap:14px;">
-                <span style="color:#38bdf8"><b>C1:</b> <span id="curT1">—</span></span>
-                <span style="color:#fbbf24"><b>C2:</b> <span id="curT2">—</span></span>
+              <div class="row hidden" id="xCursorBarGroup" style="gap:10px;">
+                <span class="row" style="gap:3px;color:#38bdf8;">
+                  <b>C1:</b>
+                  <button class="btn btn-xs" style="padding:1px 5px;" onclick="stepCursorSample('c1',-1)" title="Step C1 to previous CAN sample">◀</button>
+                  <input type="number" step="any" id="inCur1" onchange="onManualCursorInput('c1')" style="width:84px;background:var(--bg);border:1px solid #38bdf8;border-radius:4px;padding:1px 5px;color:#38bdf8;font-family:var(--mono);font-size:11px;" />
+                  <button class="btn btn-xs" style="padding:1px 5px;" onclick="stepCursorSample('c1',1)" title="Step C1 to next CAN sample">▶</button>
+                  <span>s</span>
+                </span>
+                <span class="row" style="gap:3px;color:#fbbf24;">
+                  <b>C2:</b>
+                  <button class="btn btn-xs" style="padding:1px 5px;" onclick="stepCursorSample('c2',-1)" title="Step C2 to previous CAN sample">◀</button>
+                  <input type="number" step="any" id="inCur2" onchange="onManualCursorInput('c2')" style="width:84px;background:var(--bg);border:1px solid #fbbf24;border-radius:4px;padding:1px 5px;color:#fbbf24;font-family:var(--mono);font-size:11px;" />
+                  <button class="btn btn-xs" style="padding:1px 5px;" onclick="stepCursorSample('c2',1)" title="Step C2 to next CAN sample">▶</button>
+                  <span>s</span>
+                </span>
                 <span style="color:var(--ok)"><b>Δt:</b> <span id="curDt">—</span></span>
-                <span style="color:var(--accent-2)"><b>1/Δt:</b> <span id="curFreq">—</span></span>
+                <span style="color:var(--accent-2)"><b>1/|Δt|:</b> <span id="curFreq">—</span></span>
+                <label class="toggle" style="font-size:11px;font-family:var(--sans);" title="Snap C1/C2 to exact hardware CAN frame timestamps (hold Alt while dragging for free mode)">
+                  <input type="checkbox" id="chkCursorSnap" checked onchange="onCursorSnapChange()" /> Snap
+                </label>
               </div>
-              <span style="color:var(--muted);font-size:10.5px;font-family:var(--sans)">Drag C1 / C2 vertical lines directly on the chart</span>
+              <div class="row hidden" id="yCursorBarGroup" style="gap:10px;">
+                <select id="selYCursorLane" onchange="onYCursorLaneChange(this.value)" style="background:var(--bg);border:1px solid var(--border-hi);border-radius:4px;padding:1px 5px;font-size:11px;max-width:175px;" title="Signal lane for Y1/Y2 amplitude cursors"></select>
+                <span class="row" style="gap:3px;color:#38bdf8;">
+                  <b>Y1:</b>
+                  <input type="number" step="any" id="inCurY1" onchange="onManualYCursorInput('y1')" style="width:74px;background:var(--bg);border:1px solid #38bdf8;border-radius:4px;padding:1px 5px;color:#38bdf8;font-family:var(--mono);font-size:11px;" />
+                </span>
+                <span class="row" style="gap:3px;color:#fbbf24;">
+                  <b>Y2:</b>
+                  <input type="number" step="any" id="inCurY2" onchange="onManualYCursorInput('y2')" style="width:74px;background:var(--bg);border:1px solid #fbbf24;border-radius:4px;padding:1px 5px;color:#fbbf24;font-family:var(--mono);font-size:11px;" />
+                </span>
+                <span style="color:var(--ok)"><b>ΔY:</b> <span id="curDyY">—</span></span>
+              </div>
             </div>
 
             <div class="gfx-canvas-box" id="gfxCanvasBox">
@@ -475,7 +502,8 @@
                     <th style="width:195px">Y-Axis Scale</th>
                     <th class="cur-col hidden" style="color:#38bdf8">Y(C1)</th>
                     <th class="cur-col hidden" style="color:#fbbf24">Y(C2)</th>
-                    <th class="cur-col hidden" style="color:var(--ok)">ΔY</th>
+                    <th class="cur-col hidden" style="color:var(--ok)">ΔY (C2−C1)</th>
+                    <th class="cur-col hidden" style="color:var(--accent-2)" title="Peak-to-Peak (Max − Min) strictly between C1 and C2">Pk-Pk</th>
                     <th class="cur-col hidden">Slope</th>
                     <th>Cur</th>
                     <th>Min</th>
@@ -608,8 +636,13 @@ const gfx = {
   viewTMin: null,
   viewTMax: null,
   cursorsOn: false,
+  cursorSnap: true,
   c1: null,
   c2: null,
+  yCursorsOn: false,
+  yCursorLaneKey: null,
+  y1: null,
+  y2: null,
   hoverX: null,
   hoverY: null,
   drag: null,
@@ -657,6 +690,7 @@ async function clearTrace() {
   chronoFrames = [];
   fixedMap.clear();
   plotBuffers = {};
+  gfx.c1 = null; gfx.c2 = null; gfx.y1 = null; gfx.y2 = null;
   appState.signal_stats = [];
   renderTrace();
   drawGraphics();
@@ -1094,6 +1128,41 @@ function toggleExpandRow(rowKey) {
   renderTrace();
 }
 
+function insertPlotPoint(buf, t, v) {
+  const n = buf.length;
+  if (n === 0 || t > buf[n - 1][0]) {
+    buf.push([t, v]);
+    return;
+  }
+  if (t === buf[n - 1][0]) {
+    buf[n - 1][1] = v;
+    return;
+  }
+  // Out-of-order point within current session: binary-insert to preserve strict monotonic order
+  let lo = 0, hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (buf[mid][0] < t) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo < n && buf[lo][0] === t) buf[lo][1] = v;
+  else buf.splice(lo, 0, [t, v]);
+}
+
+function normalizePlotBuffer(pts) {
+  if (!pts || pts.length <= 1) return pts ? pts.slice() : [];
+  const sorted = pts.slice().sort((a, b) => a[0] - b[0]);
+  const out = [sorted[0]];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i][0] === out[out.length - 1][0]) {
+      out[out.length - 1][1] = sorted[i][1];
+    } else {
+      out.push(sorted[i]);
+    }
+  }
+  return out;
+}
+
 function ingestFrames(frames) {
   let sawNewSigKey = false;
   for (const f of frames) {
@@ -1114,7 +1183,7 @@ function ingestFrames(frames) {
         if (buf.length && f.timestamp < buf[buf.length - 1][0] - 1.0) {
           buf.length = 0; // Fresh measurement timestamp reset
         }
-        buf.push([f.timestamp, sdata.phys]);
+        insertPlotPoint(buf, f.timestamp, sdata.phys);
         if (buf.length > 20000) buf.shift();
       }
     }
@@ -1135,6 +1204,7 @@ function ingestFrames(frames) {
 function ingestInitialTrace(recent, fixed) {
   chronoFrames = recent.slice(-2500);
   fixedMap.clear();
+  plotBuffers = {};
   fixed.forEach(f => fixedMap.set(`${f.channel}:${f.arb_id}:${f.is_extended}:${f.direction}`, f));
   for (const f of recent) {
     if (!f.decoded) continue;
@@ -1142,7 +1212,7 @@ function ingestInitialTrace(recent, fixed) {
       if (typeof sdata.phys !== "number") continue;
       const sk = `CAN${f.channel}:${f.msg_name}.${sname}`;
       if (!plotBuffers[sk]) plotBuffers[sk] = [];
-      plotBuffers[sk].push([f.timestamp, sdata.phys]);
+      insertPlotPoint(plotBuffers[sk], f.timestamp, sdata.phys);
     }
   }
   refreshPlotSignalPicker(true);
@@ -1362,7 +1432,7 @@ async function fetchPlotHistory(keys) {
     for (const k of keys) {
       const pts = res.series?.[k];
       if (pts && pts.length) {
-        plotBuffers[k] = pts;
+        plotBuffers[k] = normalizePlotBuffer(pts);
       }
     }
   } catch (_) {}
@@ -1430,26 +1500,197 @@ function setGfxTool(tool) {
   if (c) c.style.cursor = tool === "pan" ? "grab" : "crosshair";
 }
 
+function _syncCursorBarVisibility() {
+  const anyOn = gfx.cursorsOn || gfx.yCursorsOn;
+  document.getElementById("gfxCursorBar").classList.toggle("hidden", !anyOn);
+  document.getElementById("xCursorBarGroup").classList.toggle("hidden", !gfx.cursorsOn);
+  document.getElementById("yCursorBarGroup").classList.toggle("hidden", !gfx.yCursorsOn);
+  document.getElementById("btnCursors").classList.toggle("btn-primary", gfx.cursorsOn);
+  document.getElementById("btnYCursors").classList.toggle("btn-primary", gfx.yCursorsOn);
+  document.getElementById("btnCenterCursors").classList.toggle("hidden", !gfx.cursorsOn);
+  document.querySelectorAll(".cur-col").forEach(el => el.classList.toggle("hidden", !gfx.cursorsOn));
+}
+
+function _getActiveYCursorLane(lay) {
+  if (!lay || !lay.lanes.length) return null;
+  if (gfx.yMode === "shared") return lay.lanes[0];
+  let lane = lay.lanes.find(l => l.key === gfx.yCursorLaneKey);
+  if (!lane) {
+    lane = lay.lanes[0];
+    gfx.yCursorLaneKey = lane.key;
+  }
+  return lane;
+}
+
 function toggleGfxCursors() {
   gfx.cursorsOn = !gfx.cursorsOn;
-  document.getElementById("btnCursors").classList.toggle("btn-primary", gfx.cursorsOn);
-  document.getElementById("btnCenterCursors").classList.toggle("hidden", !gfx.cursorsOn);
-  document.getElementById("gfxCursorBar").classList.toggle("hidden", !gfx.cursorsOn);
-  document.querySelectorAll(".cur-col").forEach(el => el.classList.toggle("hidden", !gfx.cursorsOn));
-  if (gfx.cursorsOn && (gfx.c1 === null || gfx.c2 === null)) {
-    centerGfxCursors();
+  _syncCursorBarVisibility();
+  if (gfx.cursorsOn) {
+    const lay = gfx.lastLayout;
+    const outOfView = !lay || gfx.c1 === null || gfx.c2 === null ||
+      gfx.c1 < lay.tMin || gfx.c1 > lay.tMax || gfx.c2 < lay.tMin || gfx.c2 > lay.tMax;
+    if (outOfView) {
+      centerGfxCursors();
+    } else {
+      scheduleGfxDraw();
+    }
   } else {
     scheduleGfxDraw();
   }
 }
 
-function centerGfxCursors() {
-  const lay = gfx.lastLayout;
+function toggleGfxYCursors() {
+  gfx.yCursorsOn = !gfx.yCursorsOn;
+  _syncCursorBarVisibility();
+  if (gfx.yCursorsOn) {
+    const lay = gfx.lastLayout;
+    const lane = _getActiveYCursorLane(lay);
+    if (lane) {
+      const span = Math.max(1e-6, lane.yMax - lane.yMin);
+      if (gfx.y1 === null || gfx.y2 === null || gfx.y1 < lane.yMin || gfx.y1 > lane.yMax || gfx.y2 < lane.yMin || gfx.y2 > lane.yMax) {
+        gfx.y1 = lane.yMin + span * 0.25;
+        gfx.y2 = lane.yMin + span * 0.75;
+      }
+    }
+  }
+  scheduleGfxDraw();
+}
+
+function onYCursorLaneChange(key) {
+  gfx.yCursorLaneKey = key;
+  const lane = _getActiveYCursorLane(gfx.lastLayout);
+  if (lane) {
+    const span = Math.max(1e-6, lane.yMax - lane.yMin);
+    gfx.y1 = lane.yMin + span * 0.25;
+    gfx.y2 = lane.yMin + span * 0.75;
+  }
+  scheduleGfxDraw();
+}
+
+function onManualYCursorInput(which) {
+  const el = document.getElementById(which === "y1" ? "inCurY1" : "inCurY2");
+  const v = parseFloat(el?.value);
+  if (!isNaN(v) && isFinite(v)) {
+    gfx[which] = v;
+    scheduleGfxDraw();
+  }
+}
+
+function onCursorSnapChange() {
+  gfx.cursorSnap = !!document.getElementById("chkCursorSnap")?.checked;
+  if (gfx.cursorSnap && gfx.cursorsOn) {
+    if (gfx.c1 !== null) gfx.c1 = snapCursorTime(gfx.c1, null);
+    if (gfx.c2 !== null) gfx.c2 = snapCursorTime(gfx.c2, null);
+  }
+  scheduleGfxDraw();
+}
+
+function onManualCursorInput(which) {
+  const el = document.getElementById(which === "c1" ? "inCur1" : "inCur2");
+  const v = parseFloat(el?.value);
+  if (!isNaN(v) && isFinite(v)) {
+    gfx[which] = gfx.cursorSnap ? snapCursorTime(v, null) : Math.max(0, v);
+    scheduleGfxDraw();
+  }
+}
+
+function _getVisibleDataRange(lay) {
   const tMin = lay ? lay.tMin : 0;
   const tMax = lay ? lay.tMax : 10;
-  const span = Math.max(0.01, tMax - tMin);
-  gfx.c1 = tMin + span * 0.3;
-  gfx.c2 = tMin + span * 0.7;
+  let dMin = Infinity, dMax = -Infinity;
+  const visibleKeys = plotKeys.filter(k => ensureSeriesCfg(k).visible);
+  visibleKeys.forEach(k => {
+    const arr = plotBuffers[k];
+    if (arr && arr.length) {
+      dMin = Math.min(dMin, arr[0][0]);
+      dMax = Math.max(dMax, arr[arr.length - 1][0]);
+    }
+  });
+  if (isFinite(dMin) && isFinite(dMax)) {
+    const effMin = Math.max(tMin, dMin);
+    const effMax = Math.min(tMax, dMax);
+    if (effMax > effMin) return [effMin, effMax];
+    if (dMax > dMin) return [dMin, dMax];
+  }
+  return [tMin, tMax];
+}
+
+function findNearestSample(pts, targetT) {
+  if (!pts || !pts.length) return null;
+  if (targetT <= pts[0][0]) return pts[0];
+  const last = pts.length - 1;
+  if (targetT >= pts[last][0]) return pts[last];
+  let lo = 0, hi = last;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid][0] <= targetT) lo = mid;
+    else hi = mid;
+  }
+  return Math.abs(pts[lo][0] - targetT) <= Math.abs(pts[hi][0] - targetT) ? pts[lo] : pts[hi];
+}
+
+function snapCursorTime(targetT, laneKey = null) {
+  const candidates = laneKey ? [laneKey] : plotKeys.filter(k => ensureSeriesCfg(k).visible);
+  let bestT = targetT;
+  let bestDist = Infinity;
+  for (const k of candidates) {
+    const sample = findNearestSample(plotBuffers[k], targetT);
+    if (sample) {
+      const dist = Math.abs(sample[0] - targetT);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestT = sample[0];
+      }
+    }
+  }
+  return bestT;
+}
+
+function stepCursorSample(which, dir) {
+  const visibleKeys = plotKeys.filter(k => ensureSeriesCfg(k).visible);
+  const tsSet = new Set();
+  visibleKeys.forEach(k => {
+    (plotBuffers[k] || []).forEach(p => tsSet.add(p[0]));
+  });
+  const allTs = [...tsSet].sort((a, b) => a - b);
+  if (!allTs.length) return;
+  const cur = gfx[which] ?? allTs[0];
+  let idx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < allTs.length; i++) {
+    const d = Math.abs(allTs[i] - cur);
+    if (d < bestDist) { bestDist = d; idx = i; }
+  }
+  const nextIdx = Math.max(0, Math.min(allTs.length - 1, idx + dir));
+  gfx[which] = allTs[nextIdx];
+  gfx.liveFollow = false;
+  updateLiveFollowBtn();
+  scheduleGfxDraw();
+}
+
+function centerGfxCursors() {
+  const lay = gfx.lastLayout;
+  const [effMin, effMax] = _getVisibleDataRange(lay);
+  const span = Math.max(0.001, effMax - effMin);
+  let t1 = effMin + span * 0.25;
+  let t2 = effMin + span * 0.75;
+  if (gfx.cursorSnap) {
+    t1 = snapCursorTime(t1, null);
+    t2 = snapCursorTime(t2, null);
+    if (t1 === t2) {
+      t1 = effMin + span * 0.25;
+      t2 = effMin + span * 0.75;
+    }
+  }
+  gfx.c1 = t1;
+  gfx.c2 = t2;
+  // Freeze live scrolling so cursors stay anchored on the waveform you're measuring
+  if (lay && gfx.liveFollow) {
+    gfx.viewTMin = lay.tMin;
+    gfx.viewTMax = lay.tMax;
+    gfx.liveFollow = false;
+    updateLiveFollowBtn();
+  }
   scheduleGfxDraw();
 }
 
@@ -1584,6 +1825,7 @@ function clearPlotSeries() {
   plotKeys.forEach(k => { plotBuffers[k] = []; });
   gfx.viewTMin = null;
   gfx.viewTMax = null;
+  gfx.c1 = null; gfx.c2 = null; gfx.y1 = null; gfx.y2 = null;
   gfx.liveFollow = true;
   updateLiveFollowBtn();
   scheduleGfxDraw();
@@ -1623,7 +1865,7 @@ function renderGfxSigTable() {
   if (!tb) return;
   document.querySelectorAll(".cur-col").forEach(el => el.classList.toggle("hidden", !gfx.cursorsOn));
   if (!plotKeys.length) {
-    tb.innerHTML = `<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:12px;font-family:var(--sans)">
+    tb.innerHTML = `<tr><td colspan="15" style="text-align:center;color:var(--muted);padding:12px;font-family:var(--sans)">
       No signals plotted. Pick signals from the <b>Signals</b> drawer on the left or dropdown above.
     </td></tr>`;
     return;
@@ -1656,6 +1898,7 @@ function renderGfxSigTable() {
         <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_c1_${id}" style="color:#38bdf8">—</td>
         <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_c2_${id}" style="color:#fbbf24">—</td>
         <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_dy_${id}" style="color:var(--ok)">—</td>
+        <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_pk_${id}" style="color:var(--accent-2)">—</td>
         <td class="cur-col ${gfx.cursorsOn ? '' : 'hidden'}" id="gs_sl_${id}">—</td>
         <td id="gs_cur_${id}" style="color:var(--ok)">—</td>
         <td id="gs_min_${id}">—</td>
@@ -1667,31 +1910,38 @@ function renderGfxSigTable() {
 }
 
 function sampleValueAtTime(pts, targetT, style) {
-  if (!pts || !pts.length) return null;
-  if (targetT <= pts[0][0]) return pts[0][1];
-  if (targetT >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
-  let lo = 0, hi = pts.length - 1;
+  if (!pts || !pts.length || targetT === null || targetT === undefined || !isFinite(targetT)) return null;
+  const firstT = pts[0][0];
+  const lastIdx = pts.length - 1;
+  const lastT = pts[lastIdx][0];
+  // Never extrapolate bogus values before the first sample or after the last sample
+  if (targetT < firstT - 1e-9 || targetT > lastT + 1e-9) return null;
+  if (targetT <= firstT + 1e-9) return pts[0][1];
+  if (targetT >= lastT - 1e-9) return pts[lastIdx][1];
+
+  let lo = 0, hi = lastIdx;
   while (lo + 1 < hi) {
     const mid = (lo + hi) >> 1;
     if (pts[mid][0] <= targetT) lo = mid;
     else hi = mid;
   }
-  if (style === "step") return pts[lo][1];
   const [t0, v0] = pts[lo];
   const [t1, v1] = pts[hi];
+  if (Math.abs(targetT - t0) <= 1e-9) return v0;
+  if (Math.abs(targetT - t1) <= 1e-9) return v1;
+  if (style === "step") return v0;
   if (t1 <= t0) return v0;
   return v0 + ((targetT - t0) / (t1 - t0)) * (v1 - v0);
 }
 
 function resizeCanvas() {
   const canvas = document.getElementById("gfxCanvas");
-  const box = document.getElementById("gfxCanvasBox");
-  if (!canvas || !box) return;
+  if (!canvas) return;
   const dpr = window.devicePixelRatio || 1;
-  const rect = box.getBoundingClientRect();
+  const rect = canvas.getBoundingClientRect();
   if (rect.width < 10 || rect.height < 10) return;
-  const w = Math.floor(rect.width * dpr);
-  const h = Math.floor(rect.height * dpr);
+  const w = Math.round(rect.width * dpr);
+  const h = Math.round(rect.height * dpr);
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
@@ -1755,19 +2005,51 @@ function initGfxInteractions() {
     const mx = ev.clientX - r.left;
     const my = ev.clientY - r.top;
 
-    // Hit-test C1 / C2 cursors first (within 9px)
-    if (gfx.cursorsOn) {
+    // Hit-test C1 / C2 cursors first (pick the closer cursor within 12px, or top handle pill)
+    if (gfx.cursorsOn && gfx.c1 !== null && gfx.c2 !== null) {
       const x1 = lay.tToX(gfx.c1);
       const x2 = lay.tToX(gfx.c2);
-      if (Math.abs(mx - x1) <= 9) {
-        gfx.drag = { kind: "c1" };
+      const d1 = Math.abs(mx - x1);
+      const d2 = Math.abs(mx - x2);
+      const tol = my <= lay.padT + 4 ? 16 : 12;
+      let hitKind = null;
+      if (d1 <= tol && d2 <= tol) hitKind = d1 <= d2 ? "c1" : "c2";
+      else if (d1 <= tol) hitKind = "c1";
+      else if (d2 <= tol) hitKind = "c2";
+      if (hitKind) {
+        // Freeze live scrolling while dragging a cursor so timebase stays rock-steady
+        if (gfx.liveFollow) {
+          gfx.viewTMin = lay.tMin;
+          gfx.viewTMax = lay.tMax;
+          gfx.liveFollow = false;
+          updateLiveFollowBtn();
+        }
+        const lane = lay.lanes.find(l => my >= l.top && my <= l.bottom);
+        gfx.drag = { kind: hitKind, laneKey: lane ? lane.key : null };
         c.setPointerCapture(ev.pointerId);
         return;
       }
-      if (Math.abs(mx - x2) <= 9) {
-        gfx.drag = { kind: "c2" };
-        c.setPointerCapture(ev.pointerId);
-        return;
+    }
+
+    // Hit-test Horizontal Y1 / Y2 amplitude cursors (within 10px vertically inside active lane)
+    if (gfx.yCursorsOn && gfx.y1 !== null && gfx.y2 !== null) {
+      const yLane = _getActiveYCursorLane(lay);
+      if (yLane && mx >= lay.padL - 4 && mx <= lay.padL + lay.pW + 10) {
+        const lH = Math.max(1, yLane.bottom - yLane.top);
+        const ySpan = Math.max(1e-9, yLane.yMax - yLane.yMin);
+        const py1 = yLane.bottom - ((gfx.y1 - yLane.yMin) / ySpan) * lH;
+        const py2 = yLane.bottom - ((gfx.y2 - yLane.yMin) / ySpan) * lH;
+        const dy1 = Math.abs(my - py1);
+        const dy2 = Math.abs(my - py2);
+        let yHit = null;
+        if (dy1 <= 10 && dy2 <= 10) yHit = dy1 <= dy2 ? "y1" : "y2";
+        else if (dy1 <= 10) yHit = "y1";
+        else if (dy2 <= 10) yHit = "y2";
+        if (yHit) {
+          gfx.drag = { kind: yHit, lane: yLane };
+          c.setPointerCapture(ev.pointerId);
+          return;
+        }
       }
     }
 
@@ -1799,21 +2081,48 @@ function initGfxInteractions() {
     const lay = gfx.lastLayout;
 
     if (!gfx.drag || !lay) {
-      if (gfx.cursorsOn && lay) {
-        const nearCur = Math.abs(mx - lay.tToX(gfx.c1)) <= 9 || Math.abs(mx - lay.tToX(gfx.c2)) <= 9;
-        c.style.cursor = nearCur ? "ew-resize" : (gfx.tool === "pan" ? "grab" : "crosshair");
+      let curStyle = gfx.tool === "pan" ? "grab" : "crosshair";
+      if (gfx.cursorsOn && lay && gfx.c1 !== null && gfx.c2 !== null) {
+        const tol = my <= lay.padT + 4 ? 16 : 12;
+        if (Math.abs(mx - lay.tToX(gfx.c1)) <= tol || Math.abs(mx - lay.tToX(gfx.c2)) <= tol) {
+          curStyle = "ew-resize";
+        }
       }
+      if (curStyle !== "ew-resize" && gfx.yCursorsOn && lay && gfx.y1 !== null && gfx.y2 !== null) {
+        const yLane = _getActiveYCursorLane(lay);
+        if (yLane && mx >= lay.padL - 4 && mx <= lay.padL + lay.pW + 10) {
+          const lH = Math.max(1, yLane.bottom - yLane.top);
+          const ySpan = Math.max(1e-9, yLane.yMax - yLane.yMin);
+          const py1 = yLane.bottom - ((gfx.y1 - yLane.yMin) / ySpan) * lH;
+          const py2 = yLane.bottom - ((gfx.y2 - yLane.yMin) / ySpan) * lH;
+          if (Math.abs(my - py1) <= 10 || Math.abs(my - py2) <= 10) curStyle = "ns-resize";
+        }
+      }
+      c.style.cursor = curStyle;
       scheduleGfxDraw();
       return;
     }
 
-    if (gfx.drag.kind === "c1") {
-      gfx.c1 = lay.xToT(mx);
-      scheduleGfxDraw();
+    if (gfx.drag.kind === "y1" || gfx.drag.kind === "y2") {
+      const yLane = _getActiveYCursorLane(lay) || gfx.drag.lane;
+      if (yLane) {
+        const clampedY = Math.max(yLane.top, Math.min(yLane.bottom, my));
+        const lH = Math.max(1, yLane.bottom - yLane.top);
+        const frac = (yLane.bottom - clampedY) / lH;
+        gfx[gfx.drag.kind] = yLane.yMin + frac * (yLane.yMax - yLane.yMin);
+        scheduleGfxDraw();
+      }
       return;
     }
-    if (gfx.drag.kind === "c2") {
-      gfx.c2 = lay.xToT(mx);
+
+    if (gfx.drag.kind === "c1" || gfx.drag.kind === "c2") {
+      const clampedX = Math.max(lay.padL, Math.min(lay.padL + lay.pW, mx));
+      let tNew = lay.xToT(clampedX);
+      if (gfx.cursorSnap && !ev.altKey) {
+        const lane = lay.lanes.find(l => my >= l.top && my <= l.bottom);
+        tNew = snapCursorTime(tNew, lane ? lane.key : gfx.drag.laneKey);
+      }
+      gfx[gfx.drag.kind] = Math.max(0, tNew);
       scheduleGfxDraw();
       return;
     }
@@ -1900,6 +2209,7 @@ function initGfxInteractions() {
       scheduleGfxDraw();
     } else if (d.kind === "pan") {
       renderGfxSigTable();
+      scheduleGfxDraw();
     }
   });
 
@@ -1933,17 +2243,18 @@ function drawGraphics() {
   const canvas = document.getElementById("gfxCanvas");
   if (!canvas || canvas.width === 0 || canvas.height === 0) return;
   const ctx = canvas.getContext("2d");
+  const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  const W = canvas.width / dpr;
-  const H = canvas.height / dpr;
+  const W = rect.width > 10 ? rect.width : canvas.width / dpr;
+  const H = rect.height > 10 ? rect.height : canvas.height / dpr;
 
   ctx.save();
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
   ctx.fillStyle = "#070b12";
   ctx.fillRect(0, 0, W, H);
 
   const visibleKeys = plotKeys.filter(k => ensureSeriesCfg(k).visible);
-  const padL = 70, padR = 18, padT = 18, padB = 28;
+  const padL = 70, padR = 18, padT = 22, padB = 28;
   const pW = Math.max(20, W - padL - padR);
   const pH = Math.max(20, H - padT - padB);
 
@@ -1981,7 +2292,7 @@ function drawGraphics() {
   if (inXMin && document.activeElement !== inXMin) inXMin.value = tMin.toFixed(2);
   if (inXMax && document.activeElement !== inXMax) inXMax.value = tMax.toFixed(2);
 
-  // Filter visible points per signal (include 1 point before tMin & after tMax for clean edge continuity)
+  // Filter visible points per signal (include 1 point before tMin & after tMax, even when zoomed between 2 samples)
   const visPtsMap = {};
   visibleKeys.forEach(k => {
     const arr = plotBuffers[k] || [];
@@ -1992,7 +2303,12 @@ function drawGraphics() {
         if (!sub.length && i > 0) sub.push(arr[i - 1]);
         sub.push(arr[i]);
       } else if (t > tMax) {
-        if (sub.length) sub.push(arr[i]);
+        if (!sub.length && i > 0 && arr[i - 1][0] <= tMin) {
+          sub.push(arr[i - 1]);
+          sub.push(arr[i]);
+        } else if (sub.length) {
+          sub.push(arr[i]);
+        }
         break;
       }
     }
@@ -2028,6 +2344,22 @@ function drawGraphics() {
   });
 
   gfx.lastLayout = { padL, padR, padT, padB, pW, pH, tMin, tMax, tSpan, sharedYMin, sharedYMax, lanes, tToX, xToT };
+
+  // Auto-initialize cursors if enabled before data existed
+  if (gfx.cursorsOn && (gfx.c1 === null || gfx.c2 === null) && isFinite(dataTMax) && dataTMax > dataTMin) {
+    const [effMin, effMax] = _getVisibleDataRange(gfx.lastLayout);
+    const sp = Math.max(0.001, effMax - effMin);
+    gfx.c1 = gfx.cursorSnap ? snapCursorTime(effMin + sp * 0.25, null) : effMin + sp * 0.25;
+    gfx.c2 = gfx.cursorSnap ? snapCursorTime(effMin + sp * 0.75, null) : effMin + sp * 0.75;
+  }
+  if (gfx.yCursorsOn && lanes.length) {
+    const yLane = _getActiveYCursorLane(gfx.lastLayout);
+    if (yLane && (gfx.y1 === null || gfx.y2 === null)) {
+      const ySp = Math.max(1e-6, yLane.yMax - yLane.yMin);
+      gfx.y1 = yLane.yMin + ySp * 0.25;
+      gfx.y2 = yLane.yMin + ySp * 0.75;
+    }
+  }
 
   const showGrid = document.getElementById("chkGfxGrid").checked;
   const showDots = document.getElementById("chkGfxDots").checked;
@@ -2130,10 +2462,14 @@ function drawGraphics() {
     }
     ctx.restore();
 
-    // Update live stats cells in bottom table (without destroying inputs!)
+    // Update live stats cells in bottom table strictly for samples inside [tMin, tMax]
     const id = safeDomId(key);
-    let mn = Infinity, mx = -Infinity, sum = 0, cur = null;
-    for (const [, v] of pts) { cur = v; if (v < mn) mn = v; if (v > mx) mx = v; sum += v; }
+    let mn = Infinity, mx = -Infinity, sum = 0, cnt = 0, cur = null;
+    for (const [ptT, v] of pts) {
+      if (ptT >= tMin - 1e-9 && ptT <= tMax + 1e-9) {
+        cur = v; if (v < mn) mn = v; if (v > mx) mx = v; sum += v; cnt++;
+      }
+    }
     const elCur = document.getElementById("gs_cur_" + id);
     if (elCur) elCur.textContent = cur !== null ? cur.toFixed(3) : "—";
     const elMin = document.getElementById("gs_min_" + id);
@@ -2141,45 +2477,97 @@ function drawGraphics() {
     const elMax = document.getElementById("gs_max_" + id);
     if (elMax) elMax.textContent = isFinite(mx) ? mx.toFixed(2) : "—";
     const elAvg = document.getElementById("gs_avg_" + id);
-    if (elAvg) elAvg.textContent = pts.length ? (sum / pts.length).toFixed(2) : "—";
+    if (elAvg) elAvg.textContent = cnt ? (sum / cnt).toFixed(2) : "—";
 
     if (gfx.cursorsOn) {
       const fullPts = plotBuffers[key] || [];
       const y1 = sampleValueAtTime(fullPts, gfx.c1, cfg.style);
       const y2 = sampleValueAtTime(fullPts, gfx.c2, cfg.style);
       const dt = (gfx.c2 ?? 0) - (gfx.c1 ?? 0);
+      let pkPk = null;
+      if (gfx.c1 !== null && gfx.c2 !== null && fullPts.length) {
+        const ta = Math.min(gfx.c1, gfx.c2);
+        const tb = Math.max(gfx.c1, gfx.c2);
+        let pMin = Infinity, pMax = -Infinity;
+        if (y1 !== null) { pMin = Math.min(pMin, y1); pMax = Math.max(pMax, y1); }
+        if (y2 !== null) { pMin = Math.min(pMin, y2); pMax = Math.max(pMax, y2); }
+        for (const [ptT, ptV] of fullPts) {
+          if (ptT >= ta - 1e-9 && ptT <= tb + 1e-9) {
+            if (ptV < pMin) pMin = ptV;
+            if (ptV > pMax) pMax = ptV;
+          }
+        }
+        if (isFinite(pMin) && isFinite(pMax)) pkPk = pMax - pMin;
+      }
       const el1 = document.getElementById("gs_c1_" + id);
       const el2 = document.getElementById("gs_c2_" + id);
       const elDy = document.getElementById("gs_dy_" + id);
+      const elPk = document.getElementById("gs_pk_" + id);
       const elSl = document.getElementById("gs_sl_" + id);
       if (el1) el1.textContent = y1 !== null ? y1.toFixed(3) : "—";
       if (el2) el2.textContent = y2 !== null ? y2.toFixed(3) : "—";
       if (elDy) elDy.textContent = (y1 !== null && y2 !== null) ? (y2 - y1).toFixed(3) : "—";
+      if (elPk) elPk.textContent = pkPk !== null ? pkPk.toFixed(3) : "—";
       if (elSl) elSl.textContent = (y1 !== null && y2 !== null && Math.abs(dt) > 1e-6) ? ((y2 - y1) / dt).toFixed(2) + "/s" : "—";
 
-      // Draw cursor intersection dots on waveform
-      if (y1 !== null) {
-        const cx1 = tToX(gfx.c1), cy1 = vToY(y1);
-        if (cx1 >= padL && cx1 <= padL + pW && cy1 >= top && cy1 <= bottom) {
-          ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(cx1, cy1, 4, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      if (y2 !== null) {
-        const cx2 = tToX(gfx.c2), cy2 = vToY(y2);
-        if (cx2 >= padL && cx2 <= padL + pW && cy2 >= top && cy2 <= bottom) {
-          ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(cx2, cy2, 4, 0, Math.PI * 2); ctx.fill();
-        }
-      }
+      // Draw cursor intersection markers & live value tags right on the waveform
+      const drawCurDot = (ct, val, col) => {
+        if (val === null || ct === null) return;
+        const cx = tToX(ct), cy = vToY(val);
+        if (cx < padL || cx > padL + pW || cy < top || cy > bottom) return;
+        ctx.fillStyle = "#070b12";
+        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(cx, cy, 3.5, 0, Math.PI * 2); ctx.fill();
+        const lbl = val.toFixed(2);
+        const tw = ctx.measureText(lbl).width + 8;
+        const lx = cx + 6 + tw > padL + pW ? cx - tw - 6 : cx + 6;
+        const ly = Math.max(top + 12, Math.min(bottom - 4, cy + 3));
+        ctx.fillStyle = "rgba(7,11,18,0.85)";
+        ctx.fillRect(lx - 2, ly - 10, tw, 13);
+        ctx.fillStyle = col;
+        ctx.fillText(lbl, lx + 2, ly);
+      };
+      drawCurDot(gfx.c1, y1, "#38bdf8");
+      drawCurDot(gfx.c2, y2, "#fbbf24");
     }
   });
 
-  // Draw Draggable C1 & C2 Cursors
+  // Draw Draggable C1 & C2 Cursors + Shaded Δt Span
   if (gfx.cursorsOn && gfx.c1 !== null && gfx.c2 !== null) {
     const dt = gfx.c2 - gfx.c1;
-    document.getElementById("curT1").textContent = gfx.c1.toFixed(4) + " s";
-    document.getElementById("curT2").textContent = gfx.c2.toFixed(4) + " s";
-    document.getElementById("curDt").textContent = (dt * 1000).toFixed(2) + " ms";
-    document.getElementById("curFreq").textContent = Math.abs(dt) > 1e-6 ? (1 / Math.abs(dt)).toFixed(2) + " Hz" : "—";
+    const absDt = Math.abs(dt);
+    const in1 = document.getElementById("inCur1");
+    const in2 = document.getElementById("inCur2");
+    if (in1 && document.activeElement !== in1) in1.value = gfx.c1.toFixed(6);
+    if (in2 && document.activeElement !== in2) in2.value = gfx.c2.toFixed(6);
+    const sign = dt >= 0 ? "+" : "−";
+    const dtStr = absDt >= 1.0
+      ? `${sign}${absDt.toFixed(4)} s (${(absDt * 1000).toFixed(2)} ms)`
+      : `${sign}${(absDt * 1000).toFixed(3)} ms`;
+    document.getElementById("curDt").textContent = dtStr;
+    document.getElementById("curFreq").textContent = absDt > 1e-6 ? (1 / absDt).toFixed(2) + " Hz" : "—";
+
+    const x1 = tToX(gfx.c1);
+    const x2 = tToX(gfx.c2);
+    const bandL = Math.max(padL, Math.min(x1, x2));
+    const bandR = Math.min(padL + pW, Math.max(x1, x2));
+    if (bandR > bandL) {
+      ctx.fillStyle = "rgba(56,189,248,0.06)";
+      ctx.fillRect(bandL, padT, bandR - bandL, pH);
+      if (bandR - bandL >= 54) {
+        const spanLbl = absDt >= 1.0 ? `Δt ${absDt.toFixed(3)}s` : `Δt ${(absDt * 1000).toFixed(2)}ms`;
+        const lw = ctx.measureText(spanLbl).width + 10;
+        const midX = (bandL + bandR) * 0.5;
+        ctx.fillStyle = "rgba(15,23,41,0.92)";
+        ctx.fillRect(midX - lw / 2, padT - 17, lw, 15);
+        ctx.strokeStyle = "rgba(52,211,153,0.6)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(midX - lw / 2, padT - 17, lw, 15);
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(spanLbl, midX - lw / 2 + 5, padT - 6);
+      }
+    }
 
     [[gfx.c1, "#38bdf8", "C1"], [gfx.c2, "#fbbf24", "C2"]].forEach(([ct, col, lbl]) => {
       const cx = tToX(ct);
@@ -2190,12 +2578,76 @@ function drawGraphics() {
       ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + pH); ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = col;
-      ctx.fillRect(cx - 12, padT - 15, 24, 15);
+      ctx.fillRect(cx - 12, padT - 17, 24, 16);
       ctx.fillStyle = "#070b12";
       ctx.font = "bold 10px ui-monospace, monospace";
-      ctx.fillText(lbl, cx - 7, padT - 4);
+      ctx.fillText(lbl, cx - 7, padT - 5);
       ctx.font = "10.5px ui-monospace, Menlo, monospace";
     });
+  }
+
+  // Draw Draggable Horizontal Y1 & Y2 Amplitude Cursors (ΔY)
+  if (gfx.yCursorsOn && lanes.length) {
+    const yLane = _getActiveYCursorLane(gfx.lastLayout);
+    const selL = document.getElementById("selYCursorLane");
+    if (selL && document.activeElement !== selL) {
+      const optSig = lanes.map(l => l.key).join("|");
+      if (selL.dataset.sig !== optSig) {
+        selL.dataset.sig = optSig;
+        selL.innerHTML = lanes.map(l => `<option value="${esc(l.key)}">${esc(l.key.split(":").pop())}</option>`).join("");
+      }
+      if (yLane) selL.value = yLane.key;
+      selL.classList.toggle("hidden", gfx.yMode === "shared");
+    }
+    if (yLane && gfx.y1 !== null && gfx.y2 !== null) {
+      const dyY = gfx.y2 - gfx.y1;
+      const unitStr = yLane.cfg.unit ? (" " + yLane.cfg.unit) : "";
+      const inY1 = document.getElementById("inCurY1");
+      const inY2 = document.getElementById("inCurY2");
+      if (inY1 && document.activeElement !== inY1) inY1.value = gfx.y1.toFixed(3);
+      if (inY2 && document.activeElement !== inY2) inY2.value = gfx.y2.toFixed(3);
+      const dyEl = document.getElementById("curDyY");
+      if (dyEl) dyEl.textContent = `${dyY >= 0 ? "+" : "−"}${Math.abs(dyY).toFixed(3)}${unitStr}`;
+
+      const lH = Math.max(1, yLane.bottom - yLane.top);
+      const ySpan = Math.max(1e-9, yLane.yMax - yLane.yMin);
+      const py1 = yLane.bottom - ((gfx.y1 - yLane.yMin) / ySpan) * lH;
+      const py2 = yLane.bottom - ((gfx.y2 - yLane.yMin) / ySpan) * lH;
+      const bTop = Math.max(yLane.top, Math.min(py1, py2));
+      const bBot = Math.min(yLane.bottom, Math.max(py1, py2));
+      if (bBot > bTop) {
+        ctx.fillStyle = "rgba(251,191,36,0.07)";
+        ctx.fillRect(padL, bTop, pW, bBot - bTop);
+        if (bBot - bTop >= 18) {
+          const dyLbl = `ΔY ${dyY >= 0 ? "+" : "−"}${Math.abs(dyY).toFixed(2)}${unitStr}`;
+          const lw = ctx.measureText(dyLbl).width + 10;
+          const midY = (bTop + bBot) * 0.5;
+          ctx.fillStyle = "rgba(15,23,41,0.92)";
+          ctx.fillRect(padL + pW - lw - 42, midY - 8, lw, 16);
+          ctx.strokeStyle = "rgba(52,211,153,0.65)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(padL + pW - lw - 42, midY - 8, lw, 16);
+          ctx.fillStyle = "#34d399";
+          ctx.fillText(dyLbl, padL + pW - lw - 37, midY + 4);
+        }
+      }
+      [[py1, gfx.y1, "#38bdf8", "Y1"], [py2, gfx.y2, "#fbbf24", "Y2"]].forEach(([py, val, col, lbl]) => {
+        if (py < yLane.top - 1 || py > yLane.bottom + 1) return;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + pW, py); ctx.stroke();
+        ctx.setLineDash([]);
+        const tag = `${lbl}: ${val.toFixed(2)}`;
+        const tw = ctx.measureText(tag).width + 8;
+        ctx.fillStyle = col;
+        ctx.fillRect(padL + pW - tw - 2, py - 8, tw, 15);
+        ctx.fillStyle = "#070b12";
+        ctx.font = "bold 10px ui-monospace, monospace";
+        ctx.fillText(tag, padL + pW - tw + 2, py + 3);
+        ctx.font = "10.5px ui-monospace, Menlo, monospace";
+      });
+    }
   }
 
   // Draw Box-Zoom Selection Overlay
@@ -2220,12 +2672,17 @@ function drawGraphics() {
     ctx.beginPath(); ctx.moveTo(gfx.hoverX, padT); ctx.lineTo(gfx.hoverX, padT + pH); ctx.stroke();
     ctx.setLineDash([]);
 
-    const lines = [`t = ${ht.toFixed(4)} s`];
+    const lines = [{ text: `t = ${ht.toFixed(6)} s`, color: "#e2e8f0" }];
     lanes.forEach(l => {
       const v = sampleValueAtTime(plotBuffers[l.key] || [], ht, l.cfg.style);
-      if (v !== null) lines.push(`${l.key.split(".").pop()}: ${v.toFixed(3)}${l.cfg.unit ? ' ' + l.cfg.unit : ''}`);
+      if (v !== null) {
+        lines.push({
+          text: `${l.key.split(".").pop()}: ${v.toFixed(3)}${l.cfg.unit ? ' ' + l.cfg.unit : ''}`,
+          color: l.cfg.color,
+        });
+      }
     });
-    const boxW = 200;
+    const boxW = Math.max(200, ...lines.map(li => ctx.measureText(li.text).width + 18));
     const boxH = 12 + lines.length * 14;
     const bx = gfx.hoverX + 12 + boxW > W - padR ? gfx.hoverX - boxW - 12 : gfx.hoverX + 12;
     const by = padT + 6;
@@ -2233,9 +2690,9 @@ function drawGraphics() {
     ctx.fillRect(bx, by, boxW, boxH);
     ctx.strokeStyle = "#38bdf8";
     ctx.strokeRect(bx, by, boxW, boxH);
-    lines.forEach((txt, i) => {
-      ctx.fillStyle = i === 0 ? "#e2e8f0" : lanes[i - 1].cfg.color;
-      ctx.fillText(txt, bx + 7, by + 14 + i * 14);
+    lines.forEach((li, i) => {
+      ctx.fillStyle = li.color;
+      ctx.fillText(li.text, bx + 7, by + 14 + i * 14);
     });
   }
 

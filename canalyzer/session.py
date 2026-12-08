@@ -263,14 +263,8 @@ class MeasurementSession:
         with self._lock:
             self.running = False
             runners = list(self._runners.values())
-        for r in runners:
-            if r.driver is not None:
-                try:
-                    r.driver.close()
-                except Exception:
-                    pass
-                r.driver = None
-                r.status = "OFFLINE"
+        # Join RX/IG/Demo/SSE threads BEFORE closing USB drivers so no libusb_bulk_transfer
+        # is in flight when libusb_release_interface() runs (otherwise macOS keeps USB claimed!).
         for r in runners:
             if r.thread is not None:
                 r.thread.join(timeout=1.0)
@@ -281,6 +275,14 @@ class MeasurementSession:
             self._demo_thread = None
         if self._sse_thread is not None:
             self._sse_thread.join(timeout=1.0)
+        for r in runners:
+            if r.driver is not None:
+                try:
+                    r.driver.close()
+                except Exception:
+                    pass
+                r.driver = None
+                r.status = "OFFLINE"
         self.stop_recording()
         return self.get_status()
 
